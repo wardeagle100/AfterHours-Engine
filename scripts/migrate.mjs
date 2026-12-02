@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Apply migrations/*.sql in lexicographic order against DATABASE_URL.
+ * Apply migrations/*.sql in lexicographic order.
+ * Prefers DATABASE_URL_UNPOOLED (direct Neon) then DATABASE_URL.
+ * Loads gitignored .env.local / .env when those vars are unset.
  * Usage: npm run db:migrate
  */
 import fs from "node:fs";
@@ -12,9 +14,38 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const migrationsDir = path.join(root, "migrations");
 
-const databaseUrl = process.env.DATABASE_URL;
+/** Load KEY=VALUE pairs from a dotenv file without overriding existing env. */
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const text = fs.readFileSync(filePath, "utf8");
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let value = line.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadEnvFile(path.join(root, ".env.local"));
+loadEnvFile(path.join(root, ".env"));
+
+const databaseUrl =
+  process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!databaseUrl) {
-  console.error("DATABASE_URL is not set. Export it before running db:migrate.");
+  console.error(
+    "DATABASE_URL_UNPOOLED or DATABASE_URL is not set. Export one (or put it in .env / .env.local) before running db:migrate.",
+  );
   process.exit(1);
 }
 
