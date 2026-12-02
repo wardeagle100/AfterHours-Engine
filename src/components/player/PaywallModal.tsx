@@ -20,8 +20,7 @@ type PaywallModalProps = {
 };
 
 /**
- * Blocks explicit nodes until clickwrap (+ AV if regulated) then payment.
- * Stays open across 403 → 402 so the flow feels continuous.
+ * Blurred-glass paywall — stays open across 403 → 402.
  */
 export function PaywallModal({
   open,
@@ -40,15 +39,15 @@ export function PaywallModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-md sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="paywall-title"
     >
-      <div className="w-full max-w-md space-y-4 rounded-xl border border-zinc-700 bg-zinc-950 p-5 shadow-xl">
+      <div className="ah-glass ah-fade-up w-full max-w-[400px] space-y-4 rounded-3xl p-5 shadow-[0_30px_80px_rgba(0,0,0,0.55)]">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-[rgba(212,160,90,0.75)]">
               {reason === "clickwrap"
                 ? "Step 1 · Clickwrap"
                 : reason === "age_gate"
@@ -57,7 +56,7 @@ export function PaywallModal({
             </p>
             <h2
               id="paywall-title"
-              className="text-lg font-semibold text-zinc-50"
+              className="mt-1 font-[family-name:var(--font-display)] text-2xl text-[#f7f2ea]"
             >
               {reason === "clickwrap"
                 ? "Confirm your age"
@@ -65,7 +64,7 @@ export function PaywallModal({
                   ? "Age verification required"
                   : "Unlock the rest of Episode 1"}
             </h2>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-[rgba(244,240,234,0.5)]">
               {reason === "clickwrap"
                 ? `Explicit scenes require ${siteConfig.compliance.viewerMinimumAge}+ confirmation.`
                 : reason === "age_gate"
@@ -76,7 +75,7 @@ export function PaywallModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-sm text-zinc-500 hover:text-zinc-300"
+            className="text-sm text-white/40 hover:text-white/80"
             aria-label="Close"
           >
             Close
@@ -91,7 +90,7 @@ export function PaywallModal({
           <button
             type="button"
             onClick={onAgeVerifiedStub}
-            className="w-full rounded-md border border-amber-600/60 bg-amber-950/40 px-4 py-3 text-sm text-amber-100 hover:border-amber-500"
+            className="w-full rounded-2xl border border-[rgba(212,160,90,0.45)] bg-[rgba(212,160,90,0.1)] px-4 py-3 text-sm text-[#f4e4c4] hover:border-[rgba(212,160,90,0.7)]"
           >
             Mark age_verified (scaffold)
           </button>
@@ -100,13 +99,13 @@ export function PaywallModal({
         {reason === "paywall" && ageClickwrap ? (
           <div className="space-y-3">
             {ageVerified ? (
-              <p className="text-xs text-emerald-400/90">Age verified.</p>
+              <p className="text-xs text-emerald-300/90">Age verified.</p>
             ) : null}
             <CheckoutCta sessionId={sessionId} />
             <button
               type="button"
               onClick={onUnlockStub}
-              className="w-full rounded-md bg-emerald-500/90 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-emerald-400"
+              className="w-full rounded-2xl bg-gradient-to-r from-[#8f2e2e] to-[#c43c3c] px-4 py-3 text-sm font-medium text-white shadow-[0_12px_36px_rgba(196,60,60,0.3)] hover:brightness-110"
             >
               Grant entitlement (local scaffold)
             </button>

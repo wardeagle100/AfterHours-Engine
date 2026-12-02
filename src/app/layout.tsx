@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Cormorant_Garamond, Outfit } from "next/font/google";
 import { ComplianceFooter } from "@/components/compliance/ComplianceFooter";
 import { siteConfig } from "@/config/siteConfig";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const display = Cormorant_Garamond({
+  variable: "--font-cormorant",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const body = Outfit({
+  variable: "--font-outfit",
   subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -27,10 +29,13 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} flex min-h-screen flex-col bg-zinc-950 text-zinc-100 antialiased`}
+        className={`${display.variable} ${body.variable} flex min-h-screen flex-col text-[var(--foreground)] antialiased`}
       >
-        <main className="flex-1">{children}</main>
-        <ComplianceFooter />
+        <div className="ah-ambient" aria-hidden />
+        <main className="relative z-[1] flex-1">{children}</main>
+        <div className="relative z-[1]">
+          <ComplianceFooter />
+        </div>
       </body>
     </html>
   );

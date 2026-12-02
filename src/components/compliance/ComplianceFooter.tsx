@@ -11,8 +11,8 @@ export function ComplianceFooter() {
   const custodian = getCustodianFromEnv();
 
   return (
-    <footer className="mt-auto border-t border-zinc-800 bg-zinc-950 px-4 py-8 text-xs leading-relaxed text-zinc-500">
-      <div className="mx-auto max-w-3xl space-y-3">
+    <footer className="mt-auto border-t border-white/5 bg-transparent px-4 py-8 text-xs leading-relaxed text-white/35">
+      <div className="mx-auto max-w-[430px] space-y-3">
         <p>
           All characters portrayed are fictional adults clearly 25 years of age
           or older. {siteConfig.character.name} is a 100% fictional character.
@@ -20,7 +20,7 @@ export function ComplianceFooter() {
         </p>
         <p>{siteConfig.compliance.syntheticDisclosure}</p>
         <p>
-          <span className="font-medium text-zinc-400">
+          <span className="font-medium text-white/55">
             18 U.S.C. §2257 exemption notice
           </span>
           <br />
@@ -31,7 +31,7 @@ export function ComplianceFooter() {
           the record-keeping requirements of 18 U.S.C. §2257.
         </p>
         <p>
-          <span className="font-medium text-zinc-400">
+          <span className="font-medium text-white/55">
             Business entity / registered agent
           </span>
           <br />
@@ -44,7 +44,7 @@ export function ComplianceFooter() {
           ) : null}
         </p>
         <p>
-          <span className="font-medium text-zinc-400">
+          <span className="font-medium text-white/55">
             Custodian of Records
           </span>
           <br />
@@ -68,7 +68,7 @@ export function ComplianceFooter() {
             </>
           ) : null}
         </p>
-        <p className="text-zinc-600">
+        <p className="text-white/25">
           VA 2257 and AI voice-consent artifacts are retained offline only. Age
           verification stores only age_verified + age_verification_provider —
           zero government-ID / PII retention.

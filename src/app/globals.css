@@ -1,12 +1,174 @@
 @import "tailwindcss";
 
 :root {
-  --background: #09090b;
-  --foreground: #fafafa;
+  --background: #07070a;
+  --foreground: #f4f0ea;
+  --obsidian: #07070a;
+  --obsidian-elevated: #0e0e14;
+  --crimson: #c43c3c;
+  --amber: #d4a05a;
+  --glass: rgba(0, 0, 0, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glow-crimson: rgba(196, 60, 60, 0.22);
+  --glow-amber: rgba(212, 160, 90, 0.16);
+}
+
+@theme inline {
+  --color-obsidian: var(--obsidian);
+  --color-crimson: var(--crimson);
+  --color-amber-lux: var(--amber);
+  --font-display: var(--font-cormorant), ui-serif, Georgia, serif;
+  --font-body: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body);
+  overflow-x: hidden;
+}
+
+.ah-ambient {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 20% 15%, var(--glow-crimson), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 85% 80%, var(--glow-amber), transparent 50%),
+    radial-gradient(ellipse 40% 30% at 50% 50%, rgba(255, 255, 255, 0.03), transparent 70%),
+    var(--obsidian);
+}
+
+.ah-cinema {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 430px;
+  margin-inline: auto;
+  border-radius: 1.5rem;
+  border: 1px solid var(--glass-border);
+  background: linear-gradient(
+    165deg,
+    rgba(18, 14, 18, 0.92) 0%,
+    rgba(7, 7, 10, 0.96) 45%,
+    rgba(12, 10, 14, 0.94) 100%
+  );
+  box-shadow:
+    0 0 0 1px rgba(212, 160, 90, 0.06),
+    0 30px 80px rgba(0, 0, 0, 0.55),
+    0 0 120px rgba(196, 60, 60, 0.08);
+  overflow: hidden;
+  backdrop-filter: blur(24px);
+}
+
+.ah-glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.ah-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(16px);
+  padding: 0.45rem 0.85rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 240, 234, 0.85);
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 180ms ease;
+}
+
+.ah-hud-pill:hover {
+  border-color: rgba(212, 160, 90, 0.45);
+  background: rgba(20, 12, 14, 0.75);
+  transform: translateY(-1px);
+}
+
+.ah-hud-pill[data-active="true"] {
+  border-color: rgba(196, 60, 60, 0.55);
+  color: #fff;
+  box-shadow: 0 0 24px rgba(196, 60, 60, 0.2);
+}
+
+.ah-name-pill {
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  padding: 0.55rem 1rem;
+  font-size: 0.8rem;
+  color: rgba(244, 240, 234, 0.8);
+  transition:
+    border-color 160ms ease,
+    background 160ms ease;
+}
+
+.ah-name-pill[data-selected="true"] {
+  border-color: rgba(212, 160, 90, 0.65);
+  background: rgba(212, 160, 90, 0.12);
+  color: #fff;
+}
+
+.ah-drawer {
+  animation: ah-slide-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ah-slide-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes ah-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ah-fade-up {
+  animation: ah-fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ah-video-frame {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  width: 100%;
+  overflow: hidden;
+  background: #000;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ah-video-frame video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }

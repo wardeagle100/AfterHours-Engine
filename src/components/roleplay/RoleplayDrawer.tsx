@@ -123,36 +123,35 @@ export function RoleplayDrawer({
 
   return (
     <aside
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-zinc-800 bg-zinc-950 shadow-2xl"
+      className="ah-drawer ah-glass fixed inset-y-0 right-0 z-40 flex w-full max-w-[400px] flex-col shadow-[0_0_80px_rgba(0,0,0,0.55)]"
       aria-label="Intertwined Roleplay"
     >
-      <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+      <header className="flex items-center justify-between border-b border-white/10 px-4 py-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-zinc-500">
-            Intertwined Roleplay
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[rgba(212,160,90,0.7)]">
+            Room 412 Phone
           </p>
-          <h2 className="text-lg font-semibold text-zinc-50">Chat with Elena</h2>
+          <h2 className="font-[family-name:var(--font-display)] text-xl text-[#f7f2ea]">
+            Chat with Elena
+          </h2>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="text-sm text-zinc-500 hover:text-zinc-200"
+          className="text-sm text-white/40 hover:text-white/80"
         >
           Close
         </button>
       </header>
 
-      <div className="flex gap-2 overflow-x-auto border-b border-zinc-900 px-4 py-3">
+      <div className="flex gap-2 overflow-x-auto border-b border-white/5 px-4 py-3">
         {(Object.keys(PERSONA_LABELS) as Persona[]).map((id) => (
           <button
             key={id}
             type="button"
             onClick={() => void selectPersona(id)}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs ${
-              persona === id
-                ? "bg-zinc-100 text-zinc-900"
-                : "border border-zinc-700 text-zinc-300"
-            }`}
+            className="ah-name-pill shrink-0"
+            data-selected={persona === id ? "true" : "false"}
           >
             {PERSONA_LABELS[id]}
           </button>
@@ -160,28 +159,27 @@ export function RoleplayDrawer({
       </div>
 
       {disclosure ? (
-        <p className="border-b border-zinc-900 px-4 py-2 text-xs text-zinc-500">
+        <p className="border-b border-white/5 px-4 py-2 text-xs text-white/40">
           {disclosure}
         </p>
       ) : null}
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
-          <p className="text-sm text-zinc-500">
-            Start a consensual adult scene. Turns left:{" "}
-            {turnsRemaining ?? "—"}
+          <p className="text-sm text-white/40">
+            Start a consensual adult scene. Turns left: {turnsRemaining ?? "—"}
           </p>
         ) : (
           messages.map((m) => (
             <div
               key={m.id}
-              className={`rounded-lg px-3 py-2 text-sm ${
+              className={`rounded-2xl px-3 py-2 text-sm ${
                 m.role === "user"
-                  ? "ml-8 bg-zinc-800 text-zinc-100"
-                  : "mr-8 bg-zinc-900 text-zinc-200"
+                  ? "ml-8 bg-[rgba(196,60,60,0.18)] text-[#f4f0ea]"
+                  : "mr-8 bg-white/5 text-[#f4f0ea]/80"
               }`}
             >
-              <p className="mb-1 text-[10px] uppercase tracking-wider text-zinc-500">
+              <p className="mb-1 text-[10px] uppercase tracking-wider text-white/35">
                 {m.role === "user" ? "You" : "Elena"}
                 {m.voiceNoteStatus ? ` · voice ${m.voiceNoteStatus}` : ""}
               </p>
@@ -191,12 +189,10 @@ export function RoleplayDrawer({
         )}
       </div>
 
-      {error ? (
-        <p className="px-4 text-sm text-rose-400">{error}</p>
-      ) : null}
+      {error ? <p className="px-4 text-sm text-rose-300">{error}</p> : null}
 
-      <footer className="space-y-2 border-t border-zinc-800 p-4">
-        <label className="flex items-center gap-2 text-xs text-zinc-400">
+      <footer className="space-y-2 border-t border-white/10 p-4">
+        <label className="flex items-center gap-2 text-xs text-white/45">
           <input
             type="checkbox"
             checked={requestVoice}
@@ -215,18 +211,18 @@ export function RoleplayDrawer({
               }
             }}
             placeholder="Say something…"
-            className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-zinc-500"
+            className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-[#f4f0ea] outline-none focus:border-[rgba(212,160,90,0.45)]"
           />
           <button
             type="button"
             disabled={busy || !input.trim()}
             onClick={() => void sendTurn()}
-            className="rounded-md bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-900 disabled:opacity-40"
+            className="rounded-xl bg-gradient-to-r from-[#8f2e2e] to-[#c43c3c] px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
             Send
           </button>
         </div>
-        <p className="text-xs text-zinc-600">
+        <p className="text-xs text-white/30">
           Turns remaining: {turnsRemaining ?? "—"}
         </p>
       </footer>

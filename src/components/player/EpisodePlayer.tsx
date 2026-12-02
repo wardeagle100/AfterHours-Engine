@@ -295,65 +295,69 @@ export function EpisodePlayer({
   }
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-            Episode Player
-          </p>
-          <h2 className="text-2xl font-semibold text-zinc-50">{episodeTitle}</h2>
-          <p className="text-sm text-zinc-400">
-            Hi {displayName} — {status}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onOpenRoleplay}
-            className="rounded-md border border-zinc-600 px-3 py-1.5 text-sm text-zinc-200 hover:border-zinc-400"
-          >
-            Roleplay
-          </button>
-          <button
-            type="button"
-            onClick={onOpenFantasy}
-            className="rounded-md border border-zinc-600 px-3 py-1.5 text-sm text-zinc-200 hover:border-zinc-400"
-          >
-            Fantasy
-          </button>
-        </div>
+    <section className="flex flex-1 flex-col gap-3">
+      <div className="space-y-1 pr-2">
+        <p className="text-[10px] uppercase tracking-[0.22em] text-[rgba(212,160,90,0.65)]">
+          Now playing
+        </p>
+        <h2 className="font-[family-name:var(--font-display)] text-2xl leading-tight text-[#f7f2ea]">
+          {episodeTitle}
+        </h2>
+        <p className="text-sm text-[rgba(244,240,234,0.5)]">
+          Hi {displayName}
+          <span className="mx-1.5 text-white/20">·</span>
+          {node?.title ?? status}
+        </p>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+      <div className="ah-video-frame">
         <video
           ref={videoRef}
-          className="aspect-video w-full bg-black"
+          className="bg-black"
           controls
           playsInline
           poster=""
         />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent" />
       </div>
 
-      {error ? <p className="text-sm text-rose-400">{error}</p> : null}
+      {error ? <p className="text-sm text-rose-300">{error}</p> : null}
 
       {node?.choices?.length ? (
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2">
           {node.choices.map((c) => (
             <button
               key={c.id}
               type="button"
               onClick={() => void choose(c.id)}
-              className="flex-1 rounded-md bg-zinc-100 px-4 py-3 text-sm font-medium text-zinc-900 hover:bg-white"
+              className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3.5 text-left text-sm font-medium text-[#f4f0ea] backdrop-blur-md transition hover:border-[rgba(212,160,90,0.45)] hover:bg-white/10"
             >
               {c.label}
             </button>
           ))}
         </div>
       ) : node ? (
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-[rgba(244,240,234,0.4)]">
           End of seeded Episode 1 graph for this branch.
         </p>
       ) : null}
+
+      <div className="mt-1 flex gap-2">
+        <button
+          type="button"
+          onClick={onOpenRoleplay}
+          className="ah-hud-pill flex-1 justify-center"
+        >
+          Room 412 Phone
+        </button>
+        <button
+          type="button"
+          onClick={onOpenFantasy}
+          className="ah-hud-pill flex-1 justify-center"
+        >
+          Direct Fantasy
+        </button>
+      </div>
 
       <PaywallModal
         open={paywall.open}
