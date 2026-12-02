@@ -77,6 +77,56 @@ export const siteConfig = {
       channels: ["email", "telegram"] as const,
       purpose: "Episode 2 Tuesday drop",
     },
+    /**
+     * Custom Fantasy credit packs.
+     * Fanvue = higher list; NOWPayments = crypto discount.
+     * storyboard = 2 credits; animate = 8 credits (see src/lib/credits.ts).
+     */
+    creditPacks: {
+      pack10: {
+        credits: 10,
+        fanvue: {
+          sku: "credits-pack-10-fanvue",
+          priceUsd: 14.99,
+          label: "10 Fantasy Credits — Fanvue",
+        },
+        nowpayments: {
+          sku: "credits-pack-10-crypto",
+          priceUsd: 11.99,
+          currencies: ["USDC", "SOL"] as const,
+          label: "10 Fantasy Credits — Crypto",
+        },
+      },
+      pack30: {
+        credits: 30,
+        fanvue: {
+          sku: "credits-pack-30-fanvue",
+          priceUsd: 34.99,
+          label: "30 Fantasy Credits — Fanvue",
+        },
+        nowpayments: {
+          sku: "credits-pack-30-crypto",
+          priceUsd: 27.99,
+          currencies: ["USDC", "SOL"] as const,
+          label: "30 Fantasy Credits — Crypto",
+        },
+      },
+    },
+  },
+  fantasy: {
+    storyboardCredits: 2,
+    animateCredits: 8,
+    licensing: {
+      imageModel: "FLUX.1-schnell" as const,
+      /** not FLUX.1-dev */
+      imageModelVariant: "schnell" as const,
+      elenaLora: "elena_ah_v1" as const,
+      i2vModel: "Wan 2.2 I2V" as const,
+      i2vLicense: "Apache-2.0" as const,
+      storyboardLlmDefaultBaseUrl: "https://api.x.ai/v1",
+      storyboardLlmDefaultModel: "grok-4.7",
+      runpodWebhookSigQuery: "sig" as const,
+    },
   },
   payments: {
     /** Day-1 live default CTA rail. */
