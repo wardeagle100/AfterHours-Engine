@@ -7,11 +7,12 @@ This is a **new** engine repo. It is separate from `wardeagle100/AfterHours` (re
 ## Stack
 
 - Next.js App Router + TypeScript
-- Postgres (`migrations/001_init.sql`, `002_compliance_and_fanvue_patch.sql`, `004_custom_fantasy_director.sql`)
+- Postgres (`migrations/001_init.sql`, `002_compliance_and_fanvue_patch.sql`, `003_seed_room412_ep1.sql`, `004_custom_fantasy_director.sql`, `005_intertwined_roleplay.sql`)
 - Bunny CDN Advanced Token Auth (path-based HLS directory tokens)
 - Fanvue Experiences + OAuth 2.0 Creator Payments (no Checkout Links)
 - NOWPayments IPN
 - Custom Fantasy Director (credits + FLUX.1-schnell / Wan 2.2 / grok storyboard + RunPod HMAC webhooks)
+- Intertwined Roleplay backend (personas + turn meter + voice_note HMAC); EpisodePlayer UI held for PR #4
 - Geo middleware (Cloudflare + Vercel headers); 27 US states + GB
 
 ## Hard locks (baked in)
@@ -52,10 +53,15 @@ npm run dev
 | `src/app/api/auth/fanvue` | OAuth start + callback |
 | `src/app/api/webhooks/fanvue` | Raw body, probe, t/v0 multi-MAC, grant/revoke |
 | `migrations/002_compliance_and_fanvue_patch.sql` | fanvue UUIDs, webhook_events, no checkout URL |
+| `migrations/003_seed_room412_ep1.sql` | Room 412 Ep1 upsert + scene graph + splice cues + name_audio_cache fallbacks |
 | `migrations/004_custom_fantasy_director.sql` | story_episodes custom/owner/published + credit wallets/ledger + fantasy_jobs/scenes |
+| `migrations/005_intertwined_roleplay.sql` | active_persona / memory_summary / turns + roleplay_messages |
 | `src/lib/fantasyDirector.ts` | HARD_BLOCK_PATTERNS + buildFantasyStoryboard (elena_ah_v1) |
+| `src/lib/roleplayEngine.ts` | Personas, compliance 422, age-gate 403, turn meter, voice_note HMAC, distill |
 | `src/lib/credits.ts` | reserveCredits / refundCredits / grantCredits |
 | `src/app/api/fantasy/storyboard` | 2-credit storyboard (refund on reject) |
+| `src/app/api/fantasy/from-roleplay` | Distill last 8 roleplay msgs → shared 2-credit storyboard |
 | `src/app/api/fantasy/[jobId]/animate` | 8-credit animate (`awaiting_approval` only) |
-| `src/app/api/webhooks/runpod` | HMAC `sig` callback; refund on GPU fail |
+| `src/app/api/roleplay/turn\|history\|persona` | Intertwined Roleplay API (no EpisodePlayer UI) |
+| `src/app/api/webhooks/runpod` | HMAC `sig` callback; storyboard/animate/voice_note; refund on GPU fail |
 | `workers/runpod_fantasy/handler.py` | FLUX schnell + Qwen3-TTS + Wan animate + Bunny HLS |

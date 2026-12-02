@@ -128,6 +128,14 @@ export const siteConfig = {
       runpodWebhookSigQuery: "sig" as const,
     },
   },
+  /** Intertwined Roleplay (backend). EpisodePlayer UI deferred to PR #4. */
+  roleplay: {
+    personas: ["hotel_stranger", "executive_suite", "forbidden_ex"] as const,
+    turnCredits: 1,
+    voiceNoteCredits: 1,
+    distillMessageWindow: 8,
+    fromRoleplayStoryboardCredits: 2,
+  },
   payments: {
     /** Day-1 live default CTA rail. */
     defaultLiveRail: "nowpayments" as const,
