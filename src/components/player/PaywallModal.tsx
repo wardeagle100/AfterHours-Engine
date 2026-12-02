@@ -4,6 +4,7 @@ import { CheckoutCta } from "@/components/checkout/CheckoutCta";
 import { AgeClickwrap } from "@/components/compliance/AgeClickwrap";
 import { siteConfig } from "@/config/siteConfig";
 
+/** Gate steps: 403 clickwrap → 403 age verification → 402 payment. */
 export type PaywallReason = "paywall" | "clickwrap" | "age_gate";
 
 type PaywallModalProps = {
@@ -11,6 +12,7 @@ type PaywallModalProps = {
   reason: PaywallReason;
   onClose: () => void;
   ageClickwrap: boolean;
+  ageVerified?: boolean;
   onAgeClickwrap: () => void;
   onUnlockStub: () => void;
   onAgeVerifiedStub?: () => void;
@@ -18,19 +20,23 @@ type PaywallModalProps = {
 };
 
 /**
- * Blocks explicit nodes until clickwrap + entitlement (+ AV if regulated).
+ * Blocks explicit nodes until clickwrap (+ AV if regulated) then payment.
+ * Stays open across 403 → 402 so the flow feels continuous.
  */
 export function PaywallModal({
   open,
   reason,
   onClose,
   ageClickwrap,
+  ageVerified = false,
   onAgeClickwrap,
   onUnlockStub,
   onAgeVerifiedStub,
   sessionId,
 }: PaywallModalProps) {
   if (!open) return null;
+
+  const showClickwrap = reason === "clickwrap" || !ageClickwrap;
 
   return (
     <div
@@ -42,6 +48,13 @@ export function PaywallModal({
       <div className="w-full max-w-md space-y-4 rounded-xl border border-zinc-700 bg-zinc-950 p-5 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+              {reason === "clickwrap"
+                ? "Step 1 · Clickwrap"
+                : reason === "age_gate"
+                  ? "Step 2 · Age verification"
+                  : "Step 3 · Payment"}
+            </p>
             <h2
               id="paywall-title"
               className="text-lg font-semibold text-zinc-50"
@@ -70,7 +83,7 @@ export function PaywallModal({
           </button>
         </div>
 
-        {reason === "clickwrap" || !ageClickwrap ? (
+        {showClickwrap ? (
           <AgeClickwrap attested={ageClickwrap} onAttest={onAgeClickwrap} />
         ) : null}
 
@@ -84,8 +97,11 @@ export function PaywallModal({
           </button>
         ) : null}
 
-        {(reason === "paywall" || ageClickwrap) && reason !== "clickwrap" ? (
+        {reason === "paywall" && ageClickwrap ? (
           <div className="space-y-3">
+            {ageVerified ? (
+              <p className="text-xs text-emerald-400/90">Age verified.</p>
+            ) : null}
             <CheckoutCta sessionId={sessionId} />
             <button
               type="button"

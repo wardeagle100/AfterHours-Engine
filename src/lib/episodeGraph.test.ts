@@ -90,7 +90,9 @@ describe("ROOM_412_EP1 graph (mirrors migration 003)", () => {
 describe("playbackUrls scaffold", () => {
   it("builds CDN playlist URLs without token key", () => {
     const prev = process.env.BUNNY_TOKEN_AUTH_KEY;
+    const prevAlias = process.env.BUNNY_TOKEN_KEY;
     delete process.env.BUNNY_TOKEN_AUTH_KEY;
+    delete process.env.BUNNY_TOKEN_KEY;
     process.env.BUNNY_CDN_HOST = "cdn.example.b-cdn.net";
     const url = resolveMediaUrl("/episodes/ep1/bar_intro/", { tokenAuth: true });
     assert.match(url, /cdn\.example\.b-cdn\.net/);
@@ -98,6 +100,7 @@ describe("playbackUrls scaffold", () => {
     const name = resolveNameStemUrl("bey-bee");
     assert.match(name, /bey-bee\.m4a/);
     if (prev) process.env.BUNNY_TOKEN_AUTH_KEY = prev;
+    if (prevAlias) process.env.BUNNY_TOKEN_KEY = prevAlias;
   });
 });
 

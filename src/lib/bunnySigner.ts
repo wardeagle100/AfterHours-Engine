@@ -8,6 +8,11 @@
 
 import { createHmac } from "crypto";
 import { isIP } from "net";
+import {
+  resolveBunnyCdnHost,
+  resolveBunnyTokenAuthDirPath,
+  resolveBunnyTokenAuthKey,
+} from "@/config/bunny";
 
 export type BunnySignedUrlOptions = {
   /** Absolute or host-relative HLS directory/file path, e.g. /hls/room-412/ep1/lobby/ */
@@ -33,16 +38,28 @@ const SIGNED_TOKEN_PARAMS = new Set([
   "token_referer",
 ]);
 
-function requireEnv(name: string): string {
-  const value = process.env[name];
+function requireBunnyCdnHost(): string {
+  const value = resolveBunnyCdnHost();
   if (!value) {
-    throw new Error(`Missing env ${name}`);
+    throw new Error("Missing env BUNNY_CDN_HOST (or BUNNY_CDN_PULL_HOST)");
+  }
+  return value;
+}
+
+function requireBunnyTokenAuthKey(): string {
+  const value = resolveBunnyTokenAuthKey();
+  if (!value) {
+    throw new Error("Missing env BUNNY_TOKEN_AUTH_KEY (or BUNNY_TOKEN_KEY)");
   }
   return value;
 }
 
 export function getBunnyCdnHost(): string {
-  return process.env.BUNNY_CDN_HOST ?? "cdn.example.b-cdn.net";
+  return resolveBunnyCdnHost() ?? "cdn.example.b-cdn.net";
+}
+
+export function getBunnyTokenAuthKey(): string | undefined {
+  return resolveBunnyTokenAuthKey();
 }
 
 function normalizePath(path: string): string {
@@ -290,14 +307,14 @@ export function signBunnyUrl(options: BunnySignedUrlOptions): string {
     return base;
   }
 
-  const tokenKey = process.env.BUNNY_TOKEN_AUTH_KEY;
+  const tokenKey = resolveBunnyTokenAuthKey();
   if (!tokenKey) {
-    throw new Error("Missing env BUNNY_TOKEN_AUTH_KEY");
+    throw new Error("Missing env BUNNY_TOKEN_AUTH_KEY (or BUNNY_TOKEN_KEY)");
   }
 
   const tokenPath =
     options.tokenPath ??
-    process.env.BUNNY_TOKEN_AUTH_DIR_PATH ??
+    resolveBunnyTokenAuthDirPath() ??
     directoryTokenPath(path.endsWith(".m3u8") ? path : path);
 
   const isDirectory = options.isDirectory !== false;
@@ -314,6 +331,6 @@ export function signBunnyUrl(options: BunnySignedUrlOptions): string {
 }
 
 export function assertBunnyConfigured(): void {
-  requireEnv("BUNNY_CDN_HOST");
-  requireEnv("BUNNY_TOKEN_AUTH_KEY");
+  requireBunnyCdnHost();
+  requireBunnyTokenAuthKey();
 }

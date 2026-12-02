@@ -36,9 +36,38 @@ type SessionSnapshot = {
   currentNodeId: string;
 };
 
+/** Map API / HTTP gate codes → PaywallModal reasons (403 then 402). */
+function normalizeGateReason(
+  raw: string | undefined,
+  status?: number,
+): PaywallReason | null {
+  const key = (raw ?? "").toLowerCase();
+  if (
+    key === "clickwrap" ||
+    key === "age_clickwrap" ||
+    key === "click_wrap"
+  ) {
+    return "clickwrap";
+  }
+  if (
+    key === "age_gate" ||
+    key === "age_verification" ||
+    key === "age-verification"
+  ) {
+    return "age_gate";
+  }
+  if (key === "paywall" || key === "payment" || key === "entitlement") {
+    return "paywall";
+  }
+  if (status === 402) return "paywall";
+  if (status === 403) return "clickwrap";
+  return null;
+}
+
 /**
  * HLS EpisodePlayer (hls.js 1.7.4) + choice graph + paywall gate.
  * Ambient / splice scheduling uses HTMLAudioElement stubs when WebAudio blocked.
+ * Explicit nodes: 403 clickwrap / age verification → 402 payment, seamless.
  */
 export function EpisodePlayer({
   sessionId,
@@ -67,6 +96,21 @@ export function EpisodePlayer({
     pendingNodeId?: string;
   }>({ open: false, reason: "paywall" });
 
+  function openGate(reason: PaywallReason, pendingNodeId?: string) {
+    setPaywall({
+      open: true,
+      reason,
+      pendingNodeId: pendingNodeId ?? paywall.pendingNodeId,
+    });
+    setStatus(
+      reason === "clickwrap"
+        ? "Confirm age to continue"
+        : reason === "age_gate"
+          ? "Age verification required"
+          : "Payment required",
+    );
+  }
+
   async function loadNode(nodeId?: string) {
     setError(null);
     setStatus("Fetching playback…");
@@ -79,31 +123,26 @@ export function EpisodePlayer({
     const data = (await res.json()) as {
       ok: boolean;
       error?: string;
-      requires?: PaywallReason;
+      requires?: string;
       episode?: { title: string };
       node?: PlaybackNode;
       session?: SessionSnapshot | null;
     };
 
     if (!data.ok) {
-      const reason = (data.requires ?? data.error) as PaywallReason | string;
-      if (
-        reason === "paywall" ||
-        reason === "clickwrap" ||
-        reason === "age_gate"
-      ) {
-        setPaywall({
-          open: true,
-          reason,
-          pendingNodeId: data.node?.id,
-        });
-        setStatus("Scene locked");
+      const reason = normalizeGateReason(
+        data.requires ?? data.error,
+        res.status,
+      );
+      if (reason) {
+        openGate(reason, data.node?.id ?? nodeId);
         return;
       }
       setError(data.error ?? "playback_failed");
       return;
     }
 
+    setPaywall((p) => ({ ...p, open: false, pendingNodeId: undefined }));
     setEpisodeTitle(data.episode?.title ?? episodeTitle);
     if (data.session) setSession(data.session);
     setNode(data.node ?? null);
@@ -213,17 +252,12 @@ export function EpisodePlayer({
     };
 
     if (!data.ok) {
-      const reason = (data.requires ?? data.error) as PaywallReason | string;
-      if (
-        reason === "paywall" ||
-        reason === "clickwrap" ||
-        reason === "age_gate"
-      ) {
-        setPaywall({
-          open: true,
-          reason,
-          pendingNodeId: data.nextNodeId,
-        });
+      const reason = normalizeGateReason(
+        data.requires ?? data.error,
+        res.status,
+      );
+      if (reason) {
+        openGate(reason, data.nextNodeId);
         return;
       }
       setError(data.error ?? "choice_failed");
@@ -247,6 +281,16 @@ export function EpisodePlayer({
     };
     if (data.ok && data.session) {
       setSession(data.session);
+    }
+    return data;
+  }
+
+  /** Clear current gate then reload — next 403/402 opens in-place. */
+  async function clearGateAndRetry(body: Record<string, unknown>) {
+    const pending = paywall.pendingNodeId;
+    await patchSession(body);
+    if (pending) {
+      await loadNode(pending);
     }
   }
 
@@ -317,25 +361,19 @@ export function EpisodePlayer({
         sessionId={sessionId}
         onClose={() => setPaywall((p) => ({ ...p, open: false }))}
         ageClickwrap={session.ageClickwrap}
+        ageVerified={session.ageVerified}
         onAgeClickwrap={() => {
-          void patchSession({ ageClickwrap: true }).then(() => {
-            if (paywall.pendingNodeId) void loadNode(paywall.pendingNodeId);
-          });
+          void clearGateAndRetry({ ageClickwrap: true });
         }}
         onUnlockStub={() => {
-          void patchSession({
+          void clearGateAndRetry({
             ageClickwrap: true,
             hasEntitlement: true,
             ageVerified: true,
-          }).then(() => {
-            setPaywall((p) => ({ ...p, open: false }));
-            if (paywall.pendingNodeId) void loadNode(paywall.pendingNodeId);
           });
         }}
         onAgeVerifiedStub={() => {
-          void patchSession({ ageVerified: true }).then(() => {
-            if (paywall.pendingNodeId) void loadNode(paywall.pendingNodeId);
-          });
+          void clearGateAndRetry({ ageVerified: true });
         }}
       />
     </section>

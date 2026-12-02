@@ -107,4 +107,24 @@ describe("signBunnyUrl", () => {
       "https://token-tester.b-cdn.net/bcdn_token=HS256-uVZvT3SbEoVKYJyDJgbcsDmSFf73cv-uNUVaJiKWpbQ&token_path=%2Fabc&expires=1598024587/abc/playlist.m3u8",
     );
   });
+
+  it("accepts BUNNY_CDN_PULL_HOST and BUNNY_TOKEN_KEY aliases", () => {
+    delete process.env.BUNNY_CDN_HOST;
+    delete process.env.BUNNY_TOKEN_AUTH_KEY;
+    process.env.BUNNY_CDN_PULL_HOST = "alias-pull.b-cdn.net";
+    process.env.BUNNY_TOKEN_KEY = SECURITY_KEY;
+    delete process.env.BUNNY_TOKEN_AUTH_DIR_PATH;
+
+    const url = signBunnyUrl({
+      path: "/abc/",
+      expiresAt: EXPIRES_AT,
+      isDirectory: true,
+      tokenPath: "/abc",
+    });
+
+    assert.equal(
+      url,
+      "https://alias-pull.b-cdn.net/bcdn_token=HS256-uVZvT3SbEoVKYJyDJgbcsDmSFf73cv-uNUVaJiKWpbQ&token_path=%2Fabc&expires=1598024587/abc/playlist.m3u8",
+    );
+  });
 });
