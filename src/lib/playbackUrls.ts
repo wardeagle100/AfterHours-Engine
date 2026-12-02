@@ -1,9 +1,9 @@
 /**
  * Signed HLS / stem URLs for EpisodePlayer.
- * Falls back to CDN host paths when BUNNY_TOKEN_AUTH_KEY is unset (local scaffold).
+ * Falls back to CDN host paths when token auth key is unset (local scaffold).
  */
 
-import { getBunnyCdnHost, signBunnyUrl } from "./bunnySigner";
+import { getBunnyCdnHost, getBunnyTokenAuthKey, signBunnyUrl } from "./bunnySigner";
 
 export function resolveMediaUrl(
   path: string,
@@ -11,7 +11,7 @@ export function resolveMediaUrl(
 ): string {
   const normalized = path.startsWith("/") ? path : `/${path}`;
   const tokenAuth = opts?.tokenAuth !== false;
-  const hasKey = Boolean(process.env.BUNNY_TOKEN_AUTH_KEY);
+  const hasKey = Boolean(getBunnyTokenAuthKey());
 
   if (!tokenAuth || !hasKey) {
     const host = getBunnyCdnHost();
