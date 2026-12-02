@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import { startFantasyAnimate } from "@/lib/fantasyPipeline";
+import {
+  getScaffoldCreditStore,
+  getScaffoldFantasyJobStore,
+} from "@/lib/fantasyStoreSingleton";
+
+type RouteContext = {
+  params: Promise<{ jobId: string }>;
+};
+
+/**
+ * POST /api/fantasy/[jobId]/animate
+ * 8 credits; job must be awaiting_approval; owner_session isolation.
+ * Submits RunPod animate with HMAC webhook `sig`.
+ */
+export async function POST(request: Request, context: RouteContext) {
+  const { jobId } = await context.params;
+
+  let body: { sessionId?: string };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "invalid_json" },
+      { status: 400 },
+    );
+  }
+
+  const sessionId = body.sessionId?.trim();
+  if (!sessionId) {
+    return NextResponse.json(
+      { ok: false, error: "missing_session" },
+      { status: 400 },
+    );
+  }
+
+  const result = await startFantasyAnimate(
+    getScaffoldCreditStore(),
+    getScaffoldFantasyJobStore(),
+    { jobId, sessionId },
+  );
+
+  if (!result.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: result.error,
+        creditsCharged: result.creditsCharged,
+        balanceCredits: result.balanceCredits ?? null,
+      },
+      { status: result.status ?? 400 },
+    );
+  }
+
+  return NextResponse.json({
+    ok: true,
+    jobId: result.jobId,
+    status: result.status,
+    balanceCredits: result.balanceCredits,
+    creditsCharged: 8,
+  });
+}

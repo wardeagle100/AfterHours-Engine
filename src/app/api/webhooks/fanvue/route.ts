@@ -7,6 +7,8 @@ import {
   processFanvueEnvelope,
   type FanvueEnvelope,
 } from "@/lib/fanvueFulfillment";
+import { grantCredits } from "@/lib/credits";
+import { getScaffoldCreditStore } from "@/lib/fantasyStoreSingleton";
 
 /**
  * Fanvue webhook endpoint (Experiences + creator payments; no Checkout Links).
@@ -75,10 +77,24 @@ export async function POST(request: Request) {
   }
 
   // Scaffold: log grant/revoke intent. Wire Postgres webhook_events + entitlements next.
+  // Credit packs: grantCredits idempotent on externalRef.
+  let creditsGranted: number | null = null;
+  if (intent.action === "grant_credits" && intent.clientReferenceId) {
+    const result = await grantCredits(
+      getScaffoldCreditStore(),
+      intent.clientReferenceId,
+      intent.credits,
+      "pack_purchase",
+      `fanvue:${intent.externalRef}`,
+    );
+    creditsGranted = result.granted ? intent.credits : 0;
+  }
+
   console.info("[fanvue webhook]", {
     eventId,
     type: envelope.type,
     intent,
+    creditsGranted,
   });
 
   return NextResponse.json({
@@ -86,6 +102,7 @@ export async function POST(request: Request) {
     received: true,
     eventId,
     action: intent.action,
+    creditsGranted,
   });
 }
 

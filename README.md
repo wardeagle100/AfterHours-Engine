@@ -7,10 +7,11 @@ This is a **new** engine repo. It is separate from `wardeagle100/AfterHours` (re
 ## Stack
 
 - Next.js App Router + TypeScript
-- Postgres (`migrations/001_init.sql`, `002_compliance_and_fanvue_patch.sql`)
+- Postgres (`migrations/001_init.sql`, `002_compliance_and_fanvue_patch.sql`, `004_custom_fantasy_director.sql`)
 - Bunny CDN Advanced Token Auth (path-based HLS directory tokens)
 - Fanvue Experiences + OAuth 2.0 Creator Payments (no Checkout Links)
 - NOWPayments IPN
+- Custom Fantasy Director (credits + FLUX.1-schnell / Wan 2.2 / grok storyboard + RunPod HMAC webhooks)
 - Geo middleware (Cloudflare + Vercel headers); 27 US states + GB
 
 ## Hard locks (baked in)
@@ -51,3 +52,10 @@ npm run dev
 | `src/app/api/auth/fanvue` | OAuth start + callback |
 | `src/app/api/webhooks/fanvue` | Raw body, probe, t/v0 multi-MAC, grant/revoke |
 | `migrations/002_compliance_and_fanvue_patch.sql` | fanvue UUIDs, webhook_events, no checkout URL |
+| `migrations/004_custom_fantasy_director.sql` | custom episodes, credit wallets/ledger, fantasy_jobs/scenes |
+| `src/lib/fantasyDirector.ts` | HARD_BLOCK_PATTERNS + buildFantasyStoryboard (elena_ah_v1) |
+| `src/lib/credits.ts` | reserveCredits / refundCredits / grantCredits |
+| `src/app/api/fantasy/storyboard` | 2-credit storyboard (refund on reject) |
+| `src/app/api/fantasy/[jobId]/animate` | 8-credit animate (`awaiting_approval` only) |
+| `src/app/api/webhooks/runpod` | HMAC `sig` callback; refund on GPU fail |
+| `workers/runpod_fantasy/handler.py` | FLUX schnell + Qwen3-TTS + Wan animate + Bunny HLS |

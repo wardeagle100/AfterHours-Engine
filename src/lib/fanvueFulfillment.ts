@@ -1,9 +1,11 @@
 import { siteConfig } from "../config/siteConfig";
+import { matchCreditPackSku } from "./creditPacks";
 
 /**
  * Entitlement grant/revoke scaffolding for Fanvue webhooks.
  * Persist via webhook_events for idempotency (migrations/002).
  * DB client wiring is deferred — functions return structured intents.
+ * Credit pack SKUs yield grant_credits instead of episode entitlement.
  */
 
 export type FulfillmentIntent =
@@ -13,6 +15,14 @@ export type FulfillmentIntent =
       externalRef: string;
       clientReferenceId: string | null;
       ageVerifiedVia: "fanvue";
+      reason: string;
+    }
+  | {
+      action: "grant_credits";
+      productSku: string;
+      credits: number;
+      externalRef: string;
+      clientReferenceId: string | null;
       reason: string;
     }
   | {
@@ -95,6 +105,21 @@ export function intentFromFanvueEvent(
         stringField(data, "clientReferenceId");
       if (!purchaseRef) {
         return { action: "ignore", reason: "missing_purchase_reference" };
+      }
+      const skuHint =
+        stringField(data, "product_sku") ??
+        stringField(data, "sku") ??
+        stringField(data, "external_action_id");
+      const pack = matchCreditPackSku(skuHint);
+      if (pack && pack.rail === "fanvue") {
+        return {
+          action: "grant_credits",
+          productSku: pack.sku,
+          credits: pack.credits,
+          externalRef: purchaseRef,
+          clientReferenceId: clientRef,
+          reason: type,
+        };
       }
       return {
         action: "grant",
