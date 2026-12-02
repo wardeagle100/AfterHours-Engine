@@ -37,7 +37,9 @@ export function readGeoFromHeaders(headers: Headers): RequestGeo {
  * for downstream age-gate and checkout routing.
  *
  * - Public free path remains R-rated only.
- * - Regulated jurisdictions → Fanvue age-verified checkout for explicit unlock.
+ * - Day-1 live CTA is NOWPayments; Fanvue Checkout Links gated by
+ *   FANVUE_CHECKOUT_APPROVED (default false). When approved, regulated geos
+ *   may prefer Fanvue AV checkout (x-ah-checkout-rail hint).
  * - Crypto unlock still requires age_verified (enforced in API / entitlement).
  */
 export function middleware(request: NextRequest) {
@@ -56,9 +58,14 @@ export function middleware(request: NextRequest) {
   response.headers.set("x-ah-region", geo.region ?? "");
   response.headers.set("x-ah-regulated", geo.regulated ? "1" : "0");
 
-  // Hint checkout path for regulated geos (UI may still offer crypto only after AV).
-  if (geo.regulated) {
+  // Hint preferred rail for regulated geos once Fanvue adult Checkout Links approved.
+  const fanvueApproved =
+    process.env.FANVUE_CHECKOUT_APPROVED?.trim().toLowerCase() === "true" ||
+    process.env.FANVUE_CHECKOUT_APPROVED?.trim() === "1";
+  if (geo.regulated && fanvueApproved) {
     response.headers.set("x-ah-checkout-rail", "fanvue-av");
+  } else {
+    response.headers.set("x-ah-checkout-rail", "nowpayments");
   }
 
   return response;

@@ -1,8 +1,13 @@
 import { createHmac, timingSafeEqual } from "crypto";
+import { isFanvueCheckoutApproved } from "@/config/siteConfig";
 
 /**
  * Fanvue Checkout Links + webhook helpers.
  * Flow: unsigned verification probe → then X-Fanvue-Signature HMAC before Entitlement.
+ *
+ * Policy (2026-12-01): adult Checkout Links need prior written approval.
+ * Without FANVUE_CHECKOUT_APPROVED, do not expose adult Checkout Link CTAs
+ * (Checkout Links would be SFW-only). Creator-profile adult AI path remains OK.
  */
 
 export function getFanvueSignature(headers: Headers): string | null {
@@ -35,6 +40,15 @@ export function verifyFanvueSignature(
   return timingSafeEqual(a, b);
 }
 
+/** Adult Checkout Link URL — null unless approval flag is set. */
 export function fanvueCheckoutUrlForEpisode1(): string | null {
+  if (!isFanvueCheckoutApproved()) {
+    return null;
+  }
   return process.env.FANVUE_CHECKOUT_LINK_EP1 ?? null;
+}
+
+/** Creator-profile path is always scaffolded (adult AI OK at 80/20 when verified). */
+export function fanvueCreatorProfileUrl(): string | null {
+  return process.env.FANVUE_CREATOR_PROFILE_URL ?? null;
 }

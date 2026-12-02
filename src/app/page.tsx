@@ -1,8 +1,10 @@
-import { siteConfig } from "@/config/siteConfig";
+import { CheckoutCta } from "@/components/checkout/CheckoutCta";
+import { siteConfig, getCheckoutFlags } from "@/config/siteConfig";
 import { AgeClickwrapDemo } from "./age-clickwrap-demo";
 
 export default function HomePage() {
-  const { studio, series, character, pricing } = siteConfig;
+  const { studio, series, character, pricing, payments } = siteConfig;
+  const flags = getCheckoutFlags();
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-10 px-4 py-16">
@@ -21,23 +23,21 @@ export default function HomePage() {
 
       <section className="space-y-3">
         <h2 className="text-sm font-medium uppercase tracking-wider text-zinc-500">
-          Episode 1
+          Unlock Episode 1
         </h2>
-        <ul className="space-y-2 text-zinc-300">
-          <li>{pricing.episode1.intro.label}</li>
+        <CheckoutCta />
+        <ul className="space-y-1 text-sm text-zinc-500">
           <li>
-            {pricing.episode1.fanvue.label}: ${pricing.episode1.fanvue.priceUsd.toFixed(2)}
+            Default rail: {payments.defaultLiveRail}
+            {flags.nowpaymentsEnabled ? " (live)" : ""}
           </li>
           <li>
-            {pricing.episode1.nowpayments.label}: $
-            {pricing.episode1.nowpayments.priceUsd.toFixed(2)} (
-            {pricing.episode1.nowpayments.currencies.join(" / ")}) — requires
-            age verification
+            Fanvue Checkout Link:{" "}
+            {flags.fanvueCheckoutLinkEnabled ? "enabled" : "off (awaiting approval)"}
           </li>
           <li>
-            After unlock: opt in via{" "}
-            {pricing.postUnlockOptIn.channels.join(" / ")} for{" "}
-            {pricing.postUnlockOptIn.purpose}
+            Post-unlock opt-in via {pricing.postUnlockOptIn.channels.join(" / ")}{" "}
+            for {pricing.postUnlockOptIn.purpose}
           </li>
         </ul>
       </section>
@@ -50,8 +50,9 @@ export default function HomePage() {
       </section>
 
       <p className="text-sm text-zinc-600">
-        Public free path is R-rated only. Regulated jurisdictions route to
-        Fanvue age-verified checkout. Crypto unlock needs age_verified.
+        Public free path is R-rated only. Crypto unlock needs age_verified.
+        Fanvue adult Checkout Links stay SFW-only / hidden until written
+        approval; adult AI remains OK on the verified creator profile path.
       </p>
     </div>
   );
