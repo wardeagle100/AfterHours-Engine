@@ -1,21 +1,34 @@
 /**
  * Signed HLS / stem URLs for EpisodePlayer.
  * Falls back to CDN host paths when token auth key is unset (local scaffold).
+ * When a token key is present, always sign — Bunny pull zones with Advanced
+ * Token Auth reject unsigned URLs even for public R-rated intros.
  */
 
-import { getBunnyCdnHost, getBunnyTokenAuthKey, signBunnyUrl } from "./bunnySigner";
+import {
+  getBunnyCdnHost,
+  getBunnyTokenAuthKey,
+  signBunnyUrl,
+} from "./bunnySigner";
+
+function isDirectMediaFile(path: string): boolean {
+  return /\.(m4a|mp3|mp4|m4s)$/i.test(path);
+}
 
 export function resolveMediaUrl(
   path: string,
   opts?: { tokenAuth?: boolean; isDirectory?: boolean },
 ): string {
   const normalized = path.startsWith("/") ? path : `/${path}`;
-  const tokenAuth = opts?.tokenAuth !== false;
+  const directFile = isDirectMediaFile(normalized);
+  const isDirectory =
+    opts?.isDirectory !== undefined ? opts.isDirectory : !directFile;
   const hasKey = Boolean(getBunnyTokenAuthKey());
 
-  if (!tokenAuth || !hasKey) {
+  // Unsigned only when no token key is configured (local scaffold).
+  if (!hasKey) {
     const host = getBunnyCdnHost();
-    if (opts?.isDirectory === false || normalized.match(/\.(m4a|mp3|mp4)$/i)) {
+    if (directFile || opts?.isDirectory === false) {
       return `https://${host}${normalized}`;
     }
     const mediaPath = normalized.endsWith(".m3u8")
@@ -29,7 +42,7 @@ export function resolveMediaUrl(
   return signBunnyUrl({
     path: normalized,
     tokenAuth: true,
-    isDirectory: opts?.isDirectory !== false,
+    isDirectory,
     expiresInSeconds: 3600,
   });
 }
@@ -37,7 +50,6 @@ export function resolveMediaUrl(
 export function resolveNameStemUrl(phoneticKey: string): string {
   const key = phoneticKey.trim().toLowerCase() || "baby";
   return resolveMediaUrl(`/stems/names/${key}.m4a`, {
-    tokenAuth: false,
     isDirectory: false,
   });
 }

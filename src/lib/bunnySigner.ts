@@ -289,14 +289,21 @@ export function signBunnyAdvancedUrl(
   return `${base}${parsed.pathname}?token=${token}${tail}&expires=${expires}`;
 }
 
+function isDirectMediaFile(path: string): boolean {
+  return /\.(m4a|mp3|mp4|m4s)$/i.test(path);
+}
+
 /**
- * Build a CDN URL. Explicit paths use path-based directory tokens by default
- * so HLS segments inherit auth. Public R-rated intros may set tokenAuth=false.
+ * Build a CDN URL. HLS directories use path-based directory tokens so segments
+ * inherit auth. Direct media files (.m4a/.mp4) use query tokens.
+ * When tokenAuth is false AND no key is required, returns a plain URL — but
+ * zones with Advanced Token Auth must still sign (callers should leave tokenAuth on).
  */
 export function signBunnyUrl(options: BunnySignedUrlOptions): string {
   const host = getBunnyCdnHost();
   const path = normalizePath(options.path);
-  const mediaPath = path.endsWith(".m3u8")
+  const directFile = isDirectMediaFile(path);
+  const mediaPath = path.endsWith(".m3u8") || directFile
     ? path
     : path.endsWith("/")
       ? `${path}playlist.m3u8`
@@ -312,12 +319,13 @@ export function signBunnyUrl(options: BunnySignedUrlOptions): string {
     throw new Error("Missing env BUNNY_TOKEN_AUTH_KEY (or BUNNY_TOKEN_KEY)");
   }
 
+  const isDirectory = directFile ? false : options.isDirectory !== false;
   const tokenPath =
     options.tokenPath ??
-    resolveBunnyTokenAuthDirPath() ??
-    directoryTokenPath(path.endsWith(".m3u8") ? path : path);
-
-  const isDirectory = options.isDirectory !== false;
+    (directFile
+      ? directoryTokenPath(path)
+      : resolveBunnyTokenAuthDirPath() ??
+        directoryTokenPath(path.endsWith(".m3u8") ? path : path));
 
   return signBunnyAdvancedUrl({
     url: base,
