@@ -12,7 +12,8 @@ This is a **new** engine repo. It is separate from `wardeagle100/AfterHours` (re
 - Fanvue Experiences + OAuth 2.0 Creator Payments (no Checkout Links)
 - NOWPayments IPN
 - Custom Fantasy Director (credits + FLUX.1-schnell / Wan 2.2 / grok storyboard + RunPod HMAC webhooks)
-- Intertwined Roleplay backend (personas + turn meter + voice_note HMAC); EpisodePlayer UI held for PR #4
+- Intertwined Roleplay backend (personas + turn meter + voice_note HMAC)
+- Unified frontend: EpisodePlayer (hls.js 1.7.4) + PaywallModal + RoleplayDrawer + FantasyDirectorDrawer
 - Geo middleware (Cloudflare + Vercel headers); 27 US states + GB
 
 ## Hard locks (baked in)
@@ -62,6 +63,12 @@ npm run dev
 | `src/app/api/fantasy/storyboard` | 2-credit storyboard (refund on reject) |
 | `src/app/api/fantasy/from-roleplay` | Distill last 8 roleplay msgs → shared 2-credit storyboard |
 | `src/app/api/fantasy/[jobId]/animate` | 8-credit animate (`awaiting_approval` only) |
-| `src/app/api/roleplay/turn\|history\|persona` | Intertwined Roleplay API (no EpisodePlayer UI) |
+| `src/app/api/roleplay/turn\|history\|persona` | Intertwined Roleplay API |
+| `src/app/api/playback/session\|episode\|choice` | Anonymous session + signed HLS graph + choice advance |
+| `src/app/api/fantasy/[jobId]/status` | Fantasy job polling for drawers |
+| `src/components/player/EpisodePlayer.tsx` | hls.js 1.7.4 player + splice cue hooks + choices |
+| `src/components/player/PaywallModal.tsx` | Clickwrap / age-gate / entitlement unlock |
+| `src/components/roleplay/RoleplayDrawer.tsx` | Three personas + turn UI |
+| `src/components/fantasy/FantasyDirectorDrawer.tsx` | Storyboard + from-roleplay + status poll |
 | `src/app/api/webhooks/runpod` | HMAC `sig` callback; storyboard/animate/voice_note; refund on GPU fail |
 | `workers/runpod_fantasy/handler.py` | FLUX schnell + Qwen3-TTS + Wan animate + Bunny HLS |

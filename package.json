@@ -7,9 +7,10 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/bunnySigner.test.ts src/lib/fanvue.test.ts src/lib/fantasyDirector.test.ts src/lib/roleplayEngine.test.ts"
+    "test": "tsx --test src/lib/bunnySigner.test.ts src/lib/fanvue.test.ts src/lib/fantasyDirector.test.ts src/lib/roleplayEngine.test.ts src/lib/episodeGraph.test.ts"
   },
   "dependencies": {
+    "hls.js": "1.7.4",
     "next": "15.5.29",
     "react": "19.1.0",
     "react-dom": "19.1.0"

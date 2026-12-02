@@ -1,0 +1,341 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type Hls from "hls.js";
+import { PaywallModal, type PaywallReason } from "./PaywallModal";
+
+type PlaybackNode = {
+  id: string;
+  title: string;
+  paywall: boolean;
+  ratingTier: string;
+  hlsUrl: string;
+  ambientUrl: string;
+  nameStemUrl: string;
+  spliceCues: Array<{
+    id: string;
+    atSeconds: number;
+    prefixUrl: string;
+    suffixUrl: string;
+  }>;
+  choices: Array<{ id: string; label: string; nextNodeId: string }>;
+};
+
+type EpisodePlayerProps = {
+  sessionId: string;
+  slug?: string;
+  displayName: string;
+  onOpenRoleplay: () => void;
+  onOpenFantasy: () => void;
+};
+
+type SessionSnapshot = {
+  ageClickwrap: boolean;
+  ageVerified: boolean;
+  hasEntitlement: boolean;
+  currentNodeId: string;
+};
+
+/**
+ * HLS EpisodePlayer (hls.js 1.7.4) + choice graph + paywall gate.
+ * Ambient / splice scheduling uses HTMLAudioElement stubs when WebAudio blocked.
+ */
+export function EpisodePlayer({
+  sessionId,
+  slug = "room-412-ep-1",
+  displayName,
+  onOpenRoleplay,
+  onOpenFantasy,
+}: EpisodePlayerProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  const firedCues = useRef<Set<string>>(new Set());
+
+  const [node, setNode] = useState<PlaybackNode | null>(null);
+  const [episodeTitle, setEpisodeTitle] = useState("Room 412 — Part 1");
+  const [session, setSession] = useState<SessionSnapshot>({
+    ageClickwrap: false,
+    ageVerified: false,
+    hasEntitlement: false,
+    currentNodeId: "bar_intro",
+  });
+  const [status, setStatus] = useState<string>("Loading scene…");
+  const [error, setError] = useState<string | null>(null);
+  const [paywall, setPaywall] = useState<{
+    open: boolean;
+    reason: PaywallReason;
+    pendingNodeId?: string;
+  }>({ open: false, reason: "paywall" });
+
+  async function loadNode(nodeId?: string) {
+    setError(null);
+    setStatus("Fetching playback…");
+    const qs = new URLSearchParams({
+      slug,
+      sessionId,
+      ...(nodeId ? { nodeId } : {}),
+    });
+    const res = await fetch(`/api/playback/episode?${qs}`);
+    const data = (await res.json()) as {
+      ok: boolean;
+      error?: string;
+      requires?: PaywallReason;
+      episode?: { title: string };
+      node?: PlaybackNode;
+      session?: SessionSnapshot | null;
+    };
+
+    if (!data.ok) {
+      const reason = (data.requires ?? data.error) as PaywallReason | string;
+      if (
+        reason === "paywall" ||
+        reason === "clickwrap" ||
+        reason === "age_gate"
+      ) {
+        setPaywall({
+          open: true,
+          reason,
+          pendingNodeId: data.node?.id,
+        });
+        setStatus("Scene locked");
+        return;
+      }
+      setError(data.error ?? "playback_failed");
+      return;
+    }
+
+    setEpisodeTitle(data.episode?.title ?? episodeTitle);
+    if (data.session) setSession(data.session);
+    setNode(data.node ?? null);
+    firedCues.current.clear();
+    setStatus(data.node?.title ?? "Ready");
+  }
+
+  useEffect(() => {
+    void loadNode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount / session change
+  }, [sessionId, slug]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const hlsUrl = node?.hlsUrl;
+    if (!video || !hlsUrl) return;
+
+    let cancelled = false;
+
+    async function attach() {
+      const HlsCtor = (await import("hls.js")).default;
+      if (cancelled || !video) return;
+
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
+
+      if (HlsCtor.isSupported()) {
+        const hls = new HlsCtor({
+          enableWorker: true,
+          lowLatencyMode: false,
+        });
+        hlsRef.current = hls;
+        hls.loadSource(hlsUrl);
+        hls.attachMedia(video);
+        hls.on(HlsCtor.Events.ERROR, (_e, data) => {
+          if (data.fatal) {
+            setStatus("HLS unavailable (CDN scaffold) — choices still work");
+          }
+        });
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = hlsUrl;
+      } else {
+        setStatus("HLS not supported in this browser");
+      }
+    }
+
+    void attach();
+    return () => {
+      cancelled = true;
+      hlsRef.current?.destroy();
+      hlsRef.current = null;
+    };
+  }, [node]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !node) return;
+
+    const onTime = () => {
+      const t = video.currentTime;
+      for (const cue of node.spliceCues) {
+        if (firedCues.current.has(cue.id)) continue;
+        if (t >= cue.atSeconds) {
+          firedCues.current.add(cue.id);
+          void playSplice(cue.prefixUrl, node.nameStemUrl, cue.suffixUrl);
+        }
+      }
+    };
+    video.addEventListener("timeupdate", onTime);
+    return () => video.removeEventListener("timeupdate", onTime);
+  }, [node]);
+
+  async function playSplice(
+    prefixUrl: string,
+    nameUrl: string,
+    suffixUrl: string,
+  ) {
+    try {
+      for (const url of [prefixUrl, nameUrl, suffixUrl]) {
+        const audio = new Audio(url);
+        audio.volume = 0.85;
+        await audio.play().catch(() => undefined);
+      }
+    } catch {
+      /* CDN stems may be missing in scaffold */
+    }
+  }
+
+  async function choose(choiceId: string) {
+    setStatus("Advancing…");
+    const res = await fetch("/api/playback/choice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId,
+        slug,
+        choiceId,
+        fromNodeId: node?.id,
+      }),
+    });
+    const data = (await res.json()) as {
+      ok: boolean;
+      error?: string;
+      requires?: PaywallReason;
+      nextNodeId?: string;
+    };
+
+    if (!data.ok) {
+      const reason = (data.requires ?? data.error) as PaywallReason | string;
+      if (
+        reason === "paywall" ||
+        reason === "clickwrap" ||
+        reason === "age_gate"
+      ) {
+        setPaywall({
+          open: true,
+          reason,
+          pendingNodeId: data.nextNodeId,
+        });
+        return;
+      }
+      setError(data.error ?? "choice_failed");
+      return;
+    }
+
+    if (data.nextNodeId) {
+      await loadNode(data.nextNodeId);
+    }
+  }
+
+  async function patchSession(body: Record<string, unknown>) {
+    const res = await fetch("/api/playback/session", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, ...body }),
+    });
+    const data = (await res.json()) as {
+      ok: boolean;
+      session?: SessionSnapshot;
+    };
+    if (data.ok && data.session) {
+      setSession(data.session);
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+            Episode Player
+          </p>
+          <h2 className="text-2xl font-semibold text-zinc-50">{episodeTitle}</h2>
+          <p className="text-sm text-zinc-400">
+            Hi {displayName} — {status}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onOpenRoleplay}
+            className="rounded-md border border-zinc-600 px-3 py-1.5 text-sm text-zinc-200 hover:border-zinc-400"
+          >
+            Roleplay
+          </button>
+          <button
+            type="button"
+            onClick={onOpenFantasy}
+            className="rounded-md border border-zinc-600 px-3 py-1.5 text-sm text-zinc-200 hover:border-zinc-400"
+          >
+            Fantasy
+          </button>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+        <video
+          ref={videoRef}
+          className="aspect-video w-full bg-black"
+          controls
+          playsInline
+          poster=""
+        />
+      </div>
+
+      {error ? <p className="text-sm text-rose-400">{error}</p> : null}
+
+      {node?.choices?.length ? (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {node.choices.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => void choose(c.id)}
+              className="flex-1 rounded-md bg-zinc-100 px-4 py-3 text-sm font-medium text-zinc-900 hover:bg-white"
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      ) : node ? (
+        <p className="text-sm text-zinc-500">
+          End of seeded Episode 1 graph for this branch.
+        </p>
+      ) : null}
+
+      <PaywallModal
+        open={paywall.open}
+        reason={paywall.reason}
+        onClose={() => setPaywall((p) => ({ ...p, open: false }))}
+        ageClickwrap={session.ageClickwrap}
+        onAgeClickwrap={() => {
+          void patchSession({ ageClickwrap: true }).then(() => {
+            if (paywall.pendingNodeId) void loadNode(paywall.pendingNodeId);
+          });
+        }}
+        onUnlockStub={() => {
+          void patchSession({
+            ageClickwrap: true,
+            hasEntitlement: true,
+            ageVerified: true,
+          }).then(() => {
+            setPaywall((p) => ({ ...p, open: false }));
+            if (paywall.pendingNodeId) void loadNode(paywall.pendingNodeId);
+          });
+        }}
+        onAgeVerifiedStub={() => {
+          void patchSession({ ageVerified: true }).then(() => {
+            if (paywall.pendingNodeId) void loadNode(paywall.pendingNodeId);
+          });
+        }}
+      />
+    </section>
+  );
+}
