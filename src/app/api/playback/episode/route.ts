@@ -57,7 +57,6 @@ export async function GET(request: Request) {
     });
   }
 
-  const tokenAuth = node.ratingTier === "explicit";
   const phoneticKey = session?.phoneticKey || "baby";
 
   return NextResponse.json({
@@ -73,9 +72,9 @@ export async function GET(request: Request) {
     },
     node: {
       ...publicNodeMeta(node),
-      hlsUrl: resolveMediaUrl(node.hlsPath, { tokenAuth, isDirectory: true }),
+      // Always sign when BUNNY_TOKEN_* is set — pull zone rejects unsigned URLs.
+      hlsUrl: resolveMediaUrl(node.hlsPath, { isDirectory: true }),
       ambientUrl: resolveMediaUrl(node.ambientAudioKey, {
-        tokenAuth: false,
         isDirectory: false,
       }),
       nameStemUrl: resolveNameStemUrl(phoneticKey),
@@ -84,11 +83,9 @@ export async function GET(request: Request) {
         atSeconds: c.atSeconds,
         lineId: c.lineId,
         prefixUrl: resolveMediaUrl(c.prefixStemKey, {
-          tokenAuth: false,
           isDirectory: false,
         }),
         suffixUrl: resolveMediaUrl(c.suffixStemKey, {
-          tokenAuth: false,
           isDirectory: false,
         }),
       })),
