@@ -1,14 +1,35 @@
+"use client";
+
 import { siteConfig, getCheckoutFlags } from "@/config/siteConfig";
+import {
+  buildCheckoutUrlWithOrderId,
+  buildEp1NowPaymentsOrderId,
+} from "@/lib/nowpaymentsOrderId";
+
+type CheckoutCtaProps = {
+  sessionId?: string | null;
+};
 
 /**
  * MVP day-1: NOWPayments is the default live checkout CTA.
  * Fanvue = Experiences + OAuth (Checkout Links removed).
+ * order_id aligned to `${sessionId}:${ep1Sku}` when sessionId present.
  */
-export function CheckoutCta() {
+export function CheckoutCta({ sessionId }: CheckoutCtaProps) {
   const flags = getCheckoutFlags();
   const { nowpayments, fanvue, intro } = siteConfig.pricing.episode1;
-  const nowUrl = process.env.NOWPAYMENTS_CHECKOUT_URL_EP1 ?? "#nowpayments";
-  const creatorUrl = process.env.FANVUE_CREATOR_PROFILE_URL ?? "/api/auth/fanvue";
+  const baseNowUrl = process.env.NEXT_PUBLIC_NOWPAYMENTS_CHECKOUT_URL_EP1
+    ?? process.env.NOWPAYMENTS_CHECKOUT_URL_EP1
+    ?? "#nowpayments";
+  const nowUrl = sessionId
+    ? buildCheckoutUrlWithOrderId(
+        baseNowUrl,
+        buildEp1NowPaymentsOrderId(sessionId),
+      )
+    : baseNowUrl;
+  const creatorUrl = process.env.NEXT_PUBLIC_FANVUE_CREATOR_PROFILE_URL
+    ?? process.env.FANVUE_CREATOR_PROFILE_URL
+    ?? "/api/auth/fanvue";
 
   return (
     <div className="space-y-4">
@@ -17,6 +38,9 @@ export function CheckoutCta() {
       <a
         href={nowUrl}
         className="flex w-full items-center justify-between rounded-md bg-zinc-100 px-4 py-3 text-sm font-medium text-zinc-900 hover:bg-white"
+        data-order-id={
+          sessionId ? buildEp1NowPaymentsOrderId(sessionId) : undefined
+        }
       >
         <span>{nowpayments.label}</span>
         <span>${nowpayments.priceUsd.toFixed(2)}</span>
@@ -24,6 +48,7 @@ export function CheckoutCta() {
       <p className="text-xs text-zinc-500">
         Default live checkout · {nowpayments.currencies.join(" / ")} · requires
         age verification
+        {sessionId ? " · order_id bound to session" : ""}
       </p>
 
       {flags.fanvueExperiencesEnabled ? (

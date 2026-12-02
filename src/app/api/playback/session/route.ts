@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { headers } from "next/headers";
 import { ROOM_412_EP1 } from "@/lib/episodeGraph";
 import {
   createViewerSession,
   getViewerSession,
+  toPublicSession,
   updateViewerSession,
 } from "@/lib/viewerSessionStore";
 import {
@@ -13,16 +15,25 @@ import { grantCredits } from "@/lib/credits";
 
 /**
  * POST /api/playback/session — create anonymous viewer session.
+ * Captures first-touch referred_by_code / utm_source from body.
  * GET  /api/playback/session?sessionId= — fetch session snapshot.
- * PATCH /api/playback/session — age clickwrap / entitlement stubs.
+ * PATCH /api/playback/session — age clickwrap / entitlement / attribution stubs.
  */
 export async function POST(request: Request) {
+  // Next 15+: headers() is async
+  const hdrs = await headers();
+  const geoCountry = hdrs.get("x-ah-geo-country") ?? hdrs.get("cf-ipcountry");
+  const geoRegion = hdrs.get("x-ah-geo-region");
+
   let body: {
     displayName?: string;
     phoneticKey?: string;
     ttsSpelling?: string;
     regulated?: boolean;
     ageVerified?: boolean;
+    referredByCode?: string;
+    utmSource?: string;
+    ref?: string;
   } = {};
   try {
     body = (await request.json()) as typeof body;
@@ -37,9 +48,10 @@ export async function POST(request: Request) {
     regulated: body.regulated,
     ageVerified: body.ageVerified,
     entryNodeId: ROOM_412_EP1.entryNodeId,
+    referredByCode: body.referredByCode ?? body.ref,
+    utmSource: body.utmSource,
   });
 
-  // Seed scaffold credits + roleplay turns for local UX.
   const credits = getScaffoldCreditStore();
   await grantCredits(
     credits,
@@ -55,14 +67,14 @@ export async function POST(request: Request) {
   locked.regulated = session.regulated;
   locked.ageVerified = session.ageVerified;
   locked.geo = {
-    country: session.regulated ? "US" : "US",
-    region: session.regulated ? "TX" : "CA",
+    country: geoCountry ?? (session.regulated ? "US" : "US"),
+    region: geoRegion ?? (session.regulated ? "TX" : "CA"),
   };
   await rp.saveSession(locked);
 
   return NextResponse.json({
     ok: true,
-    session: publicSession(session),
+    session: toPublicSession(session),
     episodeSlug: ROOM_412_EP1.slug,
   });
 }
@@ -82,7 +94,7 @@ export async function GET(request: Request) {
       { status: 404 },
     );
   }
-  return NextResponse.json({ ok: true, session: publicSession(session) });
+  return NextResponse.json({ ok: true, session: toPublicSession(session) });
 }
 
 export async function PATCH(request: Request) {
@@ -93,6 +105,8 @@ export async function PATCH(request: Request) {
     hasEntitlement?: boolean;
     displayName?: string;
     phoneticKey?: string;
+    referredByCode?: string;
+    utmSource?: string;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -107,6 +121,14 @@ export async function PATCH(request: Request) {
     return NextResponse.json(
       { ok: false, error: "missing_sessionId" },
       { status: 400 },
+    );
+  }
+
+  const existing = getViewerSession(sessionId);
+  if (!existing) {
+    return NextResponse.json(
+      { ok: false, error: "session_not_found" },
+      { status: 404 },
     );
   }
 
@@ -126,6 +148,13 @@ export async function PATCH(request: Request) {
   if (body.phoneticKey?.trim()) {
     patch.phoneticKey = body.phoneticKey.trim().toLowerCase();
   }
+  // First-touch attribution only
+  if (!existing.referredByCode && body.referredByCode?.trim()) {
+    patch.referredByCode = body.referredByCode.trim().slice(0, 64);
+  }
+  if (!existing.utmSource && body.utmSource?.trim()) {
+    patch.utmSource = body.utmSource.trim().slice(0, 128);
+  }
 
   const session = updateViewerSession(sessionId, patch);
   if (!session) {
@@ -142,23 +171,5 @@ export async function PATCH(request: Request) {
     await rp.saveSession(locked);
   }
 
-  return NextResponse.json({ ok: true, session: publicSession(session) });
-}
-
-function publicSession(session: ReturnType<typeof createViewerSession>) {
-  return {
-    sessionId: session.sessionId,
-    displayName: session.displayName,
-    phoneticKey: session.phoneticKey,
-    ttsSpelling: session.ttsSpelling,
-    regulated: session.regulated,
-    ageClickwrap: session.ageClickwrap,
-    ageVerified: session.ageVerified,
-    hasEntitlement: session.hasEntitlement,
-    currentNodeId: session.currentNodeId,
-    flags: session.flags,
-    creditBalance: session.creditBalance,
-    roleplayTurnsRemaining: session.roleplayTurnsRemaining,
-    activePersona: session.activePersona,
-  };
+  return NextResponse.json({ ok: true, session: toPublicSession(session) });
 }

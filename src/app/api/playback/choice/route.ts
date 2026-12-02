@@ -4,12 +4,17 @@ import {
   getEpisodeBySlug,
   resolveChoice,
 } from "@/lib/episodeGraph";
-import { getViewerSession, updateViewerSession } from "@/lib/viewerSessionStore";
+import { redactedPaywallPayload } from "@/lib/playbackRedaction";
+import {
+  assertSessionIsolation,
+  getViewerSession,
+  updateViewerSession,
+} from "@/lib/viewerSessionStore";
 
 /**
  * POST /api/playback/choice
  * Advance graph: { sessionId, slug, choiceId } from current node.
- * Returns next node id or paywall/age-gate block.
+ * Session isolation: cannot advance another session's cursor.
  */
 export async function POST(request: Request) {
   let body: {
@@ -45,6 +50,14 @@ export async function POST(request: Request) {
     );
   }
 
+  // Isolation: body sessionId must match store key (no cross-session patching).
+  if (!assertSessionIsolation(sessionId, session.sessionId)) {
+    return NextResponse.json(
+      { ok: false, error: "session_isolation" },
+      { status: 403 },
+    );
+  }
+
   const episode = getEpisodeBySlug(slug);
   if (!episode) {
     return NextResponse.json(
@@ -69,14 +82,11 @@ export async function POST(request: Request) {
     regulated: session.regulated,
   });
 
-  if (!gate.allowed) {
+  if (!gate.allowed && gate.reason !== "ok") {
     return NextResponse.json(
       {
-        ok: false,
-        error: gate.reason,
+        ...redactedPaywallPayload(episode, resolved.nextNode, gate.reason),
         nextNodeId: resolved.nextNode.id,
-        paywall: resolved.nextNode.paywall,
-        requires: gate.reason,
       },
       { status: gate.reason === "paywall" ? 402 : 403 },
     );

@@ -14,6 +14,7 @@ type PaywallModalProps = {
   onAgeClickwrap: () => void;
   onUnlockStub: () => void;
   onAgeVerifiedStub?: () => void;
+  sessionId?: string | null;
 };
 
 /**
@@ -27,6 +28,7 @@ export function PaywallModal({
   onAgeClickwrap,
   onUnlockStub,
   onAgeVerifiedStub,
+  sessionId,
 }: PaywallModalProps) {
   if (!open) return null;
 
@@ -84,7 +86,7 @@ export function PaywallModal({
 
         {(reason === "paywall" || ageClickwrap) && reason !== "clickwrap" ? (
           <div className="space-y-3">
-            <CheckoutCta />
+            <CheckoutCta sessionId={sessionId} />
             <button
               type="button"
               onClick={onUnlockStub}

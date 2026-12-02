@@ -5,11 +5,13 @@ import {
   type SceneNodeGraph,
 } from "@/lib/episodeGraph";
 import { resolveMediaUrl, resolveNameStemUrl } from "@/lib/playbackUrls";
+import { redactedPaywallPayload } from "@/lib/playbackRedaction";
 import { getViewerSession } from "@/lib/viewerSessionStore";
 
 /**
  * GET /api/playback/episode?slug=&sessionId=&nodeId=
  * Returns signed HLS + ambient + splice cue URLs for the current (or requested) node.
+ * 402/403 responses redact all media URLs.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -26,6 +28,13 @@ export async function GET(request: Request) {
   }
 
   const session = sessionId ? getViewerSession(sessionId) : null;
+  if (sessionId && !session) {
+    return NextResponse.json(
+      { ok: false, error: "session_not_found" },
+      { status: 404 },
+    );
+  }
+
   const nodeId = nodeIdParam || session?.currentNodeId || episode.entryNodeId;
   const node = episode.nodes[nodeId];
   if (!node) {
@@ -42,17 +51,10 @@ export async function GET(request: Request) {
     regulated: Boolean(session?.regulated),
   });
 
-  if (!gate.allowed) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: gate.reason,
-        episode: summary(episode),
-        node: publicNodeMeta(node),
-        requires: gate.reason,
-      },
-      { status: gate.reason === "paywall" ? 402 : 403 },
-    );
+  if (!gate.allowed && gate.reason !== "ok") {
+    return NextResponse.json(redactedPaywallPayload(episode, node, gate.reason), {
+      status: gate.reason === "paywall" ? 402 : 403,
+    });
   }
 
   const tokenAuth = node.ratingTier === "explicit";
@@ -60,7 +62,15 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    episode: summary(episode),
+    episode: {
+      id: episode.id,
+      slug: episode.slug,
+      title: episode.title,
+      episodeNumber: episode.episodeNumber,
+      entryNodeId: episode.entryNodeId,
+      priceCentsCard: episode.priceCentsCard,
+      priceCentsCrypto: episode.priceCentsCrypto,
+    },
     node: {
       ...publicNodeMeta(node),
       hlsUrl: resolveMediaUrl(node.hlsPath, { tokenAuth, isDirectory: true }),
@@ -94,18 +104,6 @@ export async function GET(request: Request) {
         }
       : null,
   });
-}
-
-function summary(episode: NonNullable<ReturnType<typeof getEpisodeBySlug>>) {
-  return {
-    id: episode.id,
-    slug: episode.slug,
-    title: episode.title,
-    episodeNumber: episode.episodeNumber,
-    entryNodeId: episode.entryNodeId,
-    priceCentsCard: episode.priceCentsCard,
-    priceCentsCrypto: episode.priceCentsCrypto,
-  };
 }
 
 function publicNodeMeta(node: SceneNodeGraph) {

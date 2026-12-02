@@ -35,6 +35,7 @@ See `src/config/compliance.ts` and `src/config/siteConfig.ts`:
 npm install
 npm test
 npm run build
+npm run db:migrate   # requires DATABASE_URL
 npm run dev
 ```
 

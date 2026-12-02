@@ -314,6 +314,7 @@ export function EpisodePlayer({
       <PaywallModal
         open={paywall.open}
         reason={paywall.reason}
+        sessionId={sessionId}
         onClose={() => setPaywall((p) => ({ ...p, open: false }))}
         ageClickwrap={session.ageClickwrap}
         onAgeClickwrap={() => {
