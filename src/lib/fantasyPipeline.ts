@@ -381,6 +381,11 @@ export async function handleRunpodCallback(
   jobStore: FantasyJobStore,
   payload: RunpodCallbackPayload,
 ): Promise<{ ok: boolean; action: string; job?: FantasyJob }> {
+  // voice_note refunds are owned by handleRoleplayVoiceWebhook — never shadow here.
+  if (payload.mode !== "storyboard" && payload.mode !== "animate") {
+    return { ok: false, action: "unsupported_mode" };
+  }
+
   const job = await jobStore.get(payload.jobId);
   if (!job) {
     return { ok: false, action: "job_not_found" };

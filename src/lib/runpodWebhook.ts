@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
-export type RunpodWebhookMode = "storyboard" | "animate";
+export type RunpodWebhookMode = "storyboard" | "animate" | "voice_note";
 
 /**
  * HMAC-SHA256(`${jobId}:${mode}`, RUNPOD_WEBHOOK_SECRET) for callback query `sig`.
+ * Modes: storyboard | animate | voice_note (Intertwined Roleplay).
  */
 export function signRunpodWebhook(
   jobId: string,

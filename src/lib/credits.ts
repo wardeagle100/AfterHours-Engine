@@ -7,6 +7,8 @@
 export const CREDIT_COSTS = {
   storyboard: 2,
   animate: 8,
+  roleplayTurn: 1,
+  roleplayVoice: 1,
 } as const;
 
 export type CreditReason =
@@ -15,7 +17,11 @@ export type CreditReason =
   | "animate_hold"
   | "job_refund"
   | "storyboard_refund"
-  | "animate_refund";
+  | "animate_refund"
+  | "roleplay_turn_hold"
+  | "roleplay_voice_hold"
+  | "roleplay_turn_refund"
+  | "roleplay_voice_refund";
 
 export type CreditLedgerEntry = {
   id: string;

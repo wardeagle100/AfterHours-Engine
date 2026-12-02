@@ -3,7 +3,9 @@ import { handleRunpodCallback } from "@/lib/fantasyPipeline";
 import {
   getScaffoldCreditStore,
   getScaffoldFantasyJobStore,
+  getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
+import { handleRoleplayVoiceWebhook } from "@/lib/roleplayEngine";
 import {
   verifyRunpodWebhookSig,
   type RunpodWebhookMode,
@@ -16,6 +18,7 @@ import {
  * - fail/timeout → refund reserved credits
  * - storyboard complete → awaiting_approval
  * - animate complete → private episode + nodes + splice stems + name_audio_cache + entitlement
+ * - voice_note ready → mark roleplay message CDN path; fail → refund voice hold
  */
 export async function POST(request: Request) {
   const url = new URL(request.url);
@@ -23,7 +26,11 @@ export async function POST(request: Request) {
   const mode = url.searchParams.get("mode") as RunpodWebhookMode | null;
   const sig = url.searchParams.get("sig");
 
-  if (!jobId || !mode || (mode !== "storyboard" && mode !== "animate")) {
+  if (
+    !jobId ||
+    !mode ||
+    (mode !== "storyboard" && mode !== "animate" && mode !== "voice_note")
+  ) {
     return NextResponse.json(
       { ok: false, error: "missing_query" },
       { status: 400 },
@@ -52,6 +59,39 @@ export async function POST(request: Request) {
       { ok: false, error: "invalid_json" },
       { status: 400 },
     );
+  }
+
+  if (mode === "voice_note") {
+    const statusRaw = (body.status ?? "").toLowerCase();
+    const failed =
+      statusRaw === "failed" ||
+      statusRaw === "timeout" ||
+      statusRaw === "cancelled" ||
+      Boolean(body.error);
+    const result = await handleRoleplayVoiceWebhook(
+      getScaffoldRoleplayStore(),
+      getScaffoldCreditStore(),
+      {
+        messageId: jobId,
+        status: failed ? "failed" : "ready",
+        voiceNoteCdnPath:
+          typeof body.output?.voice_note_cdn_path === "string"
+            ? body.output.voice_note_cdn_path
+            : undefined,
+      },
+    );
+    if (!result.ok) {
+      return NextResponse.json(
+        { ok: false, error: result.error },
+        { status: 404 },
+      );
+    }
+    return NextResponse.json({
+      ok: true,
+      action: result.action,
+      jobId,
+      mode,
+    });
   }
 
   const result = await handleRunpodCallback(
