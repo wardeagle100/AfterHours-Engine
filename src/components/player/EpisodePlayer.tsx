@@ -120,6 +120,7 @@ export function EpisodePlayer({
     const video = videoRef.current;
     const hlsUrl = node?.hlsUrl;
     if (!video || !hlsUrl) return;
+    const sourceUrl: string = hlsUrl;
 
     let cancelled = false;
 
@@ -136,7 +137,7 @@ export function EpisodePlayer({
           lowLatencyMode: false,
         });
         hlsRef.current = hls;
-        hls.loadSource(hlsUrl);
+        hls.loadSource(sourceUrl);
         hls.attachMedia(video);
         hls.on(HlsCtor.Events.ERROR, (_e, data) => {
           if (data.fatal) {
@@ -144,7 +145,7 @@ export function EpisodePlayer({
           }
         });
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-        video.src = hlsUrl;
+        video.src = sourceUrl;
       } else {
         setStatus("HLS not supported in this browser");
       }
