@@ -1,4 +1,5 @@
 import { CheckoutCta } from "@/components/checkout/CheckoutCta";
+import { StateHealthNotices } from "@/components/compliance/StateHealthNotices";
 import { siteConfig, getCheckoutFlags } from "@/config/siteConfig";
 import { AgeClickwrapDemo } from "./age-clickwrap-demo";
 
@@ -21,6 +22,8 @@ export default function HomePage() {
         </p>
       </header>
 
+      <StateHealthNotices isLandingPage region={undefined} />
+
       <section className="space-y-3">
         <h2 className="text-sm font-medium uppercase tracking-wider text-zinc-500">
           Unlock Episode 1
@@ -32,8 +35,9 @@ export default function HomePage() {
             {flags.nowpaymentsEnabled ? " (live)" : ""}
           </li>
           <li>
-            Fanvue Checkout Link:{" "}
-            {flags.fanvueCheckoutLinkEnabled ? "enabled" : "off (awaiting approval)"}
+            Fanvue: Experiences + OAuth
+            {flags.fanvueExperiencesEnabled ? " (scaffolded)" : " off"} — no
+            Checkout Links
           </li>
           <li>
             Post-unlock opt-in via {pricing.postUnlockOptIn.channels.join(" / ")}{" "}
@@ -51,8 +55,8 @@ export default function HomePage() {
 
       <p className="text-sm text-zinc-600">
         Public free path is R-rated only. Crypto unlock needs age_verified.
-        Fanvue adult Checkout Links stay SFW-only / hidden until written
-        approval; adult AI remains OK on the verified creator profile path.
+        Fanvue fulfilment is Experiences + signed webhooks only; purchaseResult
+        is UI-only. Adult AI remains OK on the verified creator profile path.
       </p>
     </div>
   );

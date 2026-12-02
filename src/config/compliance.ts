@@ -1,6 +1,6 @@
 /**
  * Hard-locked compliance defaults for afterhours-engine.
- * Content bans, name filter, regulated jurisdictions, custodian keys.
+ * Content bans, name filter, regulated jurisdictions, custodian / 2257 keys.
  */
 
 /** Characters must be clearly 25+. */
@@ -39,32 +39,45 @@ export const CONTENT_RULES = {
   ] as const,
   /** 2257 + AI consent artifacts stay offline — never ship in repo or CDN public. */
   recordsOfflineOnly: true,
+  /** Fully synthetic visual/audio → 18 U.S.C. §2257 synthetic exemption posture. */
+  synthetic2257Exemption: true,
 } as const;
 
-/** UK + US states requiring stricter AV / Fanvue age-verified checkout. */
-export const REGULATED_COUNTRIES = ["GB", "UK"] as const;
+/** UK (ISO GB). */
+export const REGULATED_COUNTRIES = ["GB"] as const;
 
+/**
+ * 27 US states with AV / health-notice obligations (plus GB above).
+ * AL AR AZ FL GA IA ID IN KS KY LA MO MS MT NC ND NE OH OK SC SD TN TX UT VA WV WY
+ */
 export const REGULATED_US_STATES = [
-  "TX",
-  "VA",
-  "UT",
-  "LA",
+  "AL",
   "AR",
-  "NC",
-  "MT",
-  "MS",
-  "IN",
+  "AZ",
+  "FL",
+  "GA",
+  "IA",
   "ID",
+  "IN",
   "KS",
   "KY",
-  "NE",
-  "OK",
-  "FL",
-  "SC",
-  "TN",
-  "WY",
+  "LA",
+  "MO",
+  "MS",
+  "MT",
+  "NC",
   "ND",
+  "NE",
+  "OH",
+  "OK",
+  "SC",
   "SD",
+  "TN",
+  "TX",
+  "UT",
+  "VA",
+  "WV",
+  "WY",
 ] as const;
 
 export type RegulatedUsState = (typeof REGULATED_US_STATES)[number];
@@ -162,7 +175,15 @@ export type GeoContext = {
 
 export function isRegulatedJurisdiction(geo: GeoContext): boolean {
   const country = (geo.country ?? "").toUpperCase();
-  if (REGULATED_COUNTRIES.includes(country as (typeof REGULATED_COUNTRIES)[number])) {
+  if (
+    REGULATED_COUNTRIES.includes(
+      country as (typeof REGULATED_COUNTRIES)[number],
+    )
+  ) {
+    return true;
+  }
+  // CF occasionally emits UK; treat as GB.
+  if (country === "UK") {
     return true;
   }
   if (country === "US" || country === "USA") {
@@ -173,12 +194,14 @@ export function isRegulatedJurisdiction(geo: GeoContext): boolean {
   return false;
 }
 
-/** Custodian footer reads these public env vars only (no secrets). */
+/** Custodian / registered-agent footer reads these public env vars only. */
 export const CUSTODIAN_ENV_KEYS = {
   name: "NEXT_PUBLIC_CUSTODIAN_NAME",
   address: "NEXT_PUBLIC_CUSTODIAN_ADDRESS",
   email: "NEXT_PUBLIC_CUSTODIAN_EMAIL",
   phone: "NEXT_PUBLIC_CUSTODIAN_PHONE",
+  businessEntityName: "NEXT_PUBLIC_BUSINESS_ENTITY_NAME",
+  registeredAgentAddress: "NEXT_PUBLIC_REGISTERED_AGENT_ADDRESS",
 } as const;
 
 export function getCustodianFromEnv(): {
@@ -186,11 +209,27 @@ export function getCustodianFromEnv(): {
   address: string;
   email: string;
   phone: string;
+  businessEntityName: string;
+  registeredAgentAddress: string;
 } {
   return {
     name: process.env.NEXT_PUBLIC_CUSTODIAN_NAME ?? "Custodian TBD",
     address: process.env.NEXT_PUBLIC_CUSTODIAN_ADDRESS ?? "",
     email: process.env.NEXT_PUBLIC_CUSTODIAN_EMAIL ?? "",
     phone: process.env.NEXT_PUBLIC_CUSTODIAN_PHONE ?? "",
+    businessEntityName:
+      process.env.NEXT_PUBLIC_BUSINESS_ENTITY_NAME ??
+      process.env.NEXT_PUBLIC_CUSTODIAN_NAME ??
+      "Business entity TBD",
+    registeredAgentAddress:
+      process.env.NEXT_PUBLIC_REGISTERED_AGENT_ADDRESS ??
+      process.env.NEXT_PUBLIC_CUSTODIAN_ADDRESS ??
+      "",
   };
+}
+
+/** TX HB1181-style landing warnings — off unless explicitly enabled. */
+export function isTxHealthWarningsEnabled(): boolean {
+  const raw = process.env.NEXT_PUBLIC_ENABLE_TX_HEALTH_WARNINGS?.trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes";
 }
