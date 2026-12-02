@@ -2,15 +2,9 @@
  * Central brand + pricing SKUs for AfterHours / Room 412 / Elena.
  * Keep studio, series, character, and price strings here — nowhere else.
  *
- * Payments (2026-12-01): NOWPayments is the default live web CTA.
- * Fanvue Checkout Links stay off until FANVUE_CHECKOUT_APPROVED=true.
+ * Payments: NOWPayments is the default live web CTA.
+ * Fanvue = Experiences + OAuth Creator Payments (Checkout Links removed).
  */
-
-/** Adult Fanvue Checkout Links require prior written approval. Default: off. */
-export function isFanvueCheckoutApproved(): boolean {
-  const raw = process.env.FANVUE_CHECKOUT_APPROVED?.trim().toLowerCase();
-  return raw === "1" || raw === "true" || raw === "yes";
-}
 
 export const siteConfig = {
   studio: {
@@ -37,6 +31,7 @@ export const siteConfig = {
     characterMinimumAge: 25,
     syntheticDisclosure:
       "Audio personalization uses a licensed synthetic voice. This is not a live person speaking your name. Elena is a fictional character.",
+    synthetic2257Exemption: true as const,
   },
   media: {
     publicRatingLabel: "R-rated",
@@ -67,15 +62,15 @@ export const siteConfig = {
         defaultCta: true as const,
       },
       /**
-       * Fanvue Checkout Link — adult use needs written approval.
-       * Without FANVUE_CHECKOUT_APPROVED, links must stay SFW-only / hidden on web.
+       * Fanvue Experiences / creator payments (OAuth).
+       * No Checkout Links — fulfilment via signed webhooks only.
        */
       fanvue: {
         sku: "room-412-ep1-fanvue",
         priceUsd: 7.99,
         currency: "USD" as const,
         label: "Unlock Episode 1 — Fanvue",
-        requiresCheckoutApproval: true as const,
+        externalActionId: "room-412-ep1-unlock",
       },
     },
     postUnlockOptIn: {
@@ -86,10 +81,15 @@ export const siteConfig = {
   payments: {
     /** Day-1 live default CTA rail. */
     defaultLiveRail: "nowpayments" as const,
-    /** Scaffolded rails (Fanvue Checkout Link gated separately). */
     rails: ["nowpayments", "fanvue"] as const,
     fanvue: {
-      checkoutLinksNeedWrittenApproval: true,
+      checkoutLinks: false as const,
+      experiences: true as const,
+      oauthScopes: [
+        "read:self",
+        "read:creator",
+        "read:experience",
+      ] as const,
       /** Adult AI OK on verified creator profile (80/20); separate from Checkout Links. */
       creatorProfileAdultAiOk: true,
       creatorSplit: "80/20" as const,
@@ -108,11 +108,12 @@ export type SiteConfig = typeof siteConfig;
 
 /** Resolved checkout UX flags for server/UI. */
 export function getCheckoutFlags() {
-  const fanvueApproved = isFanvueCheckoutApproved();
   return {
     defaultRail: siteConfig.payments.defaultLiveRail,
     nowpaymentsEnabled: true,
-    fanvueCheckoutLinkEnabled: fanvueApproved,
+    fanvueCheckoutLinkEnabled: false,
+    fanvueExperiencesEnabled: true,
+    fanvueOAuthEnabled: true,
     fanvueCreatorProfilePath: true,
     fanvueWebhooksScaffolded: true,
   } as const;

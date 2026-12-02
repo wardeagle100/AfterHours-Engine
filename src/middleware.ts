@@ -4,8 +4,13 @@ import {
   type GeoContext,
 } from "@/config/compliance";
 
+/** Cloudflare */
 export const GEO_HEADER_COUNTRY = "cf-ipcountry";
 export const GEO_HEADER_REGION = "cf-region";
+
+/** Vercel */
+export const VERCEL_GEO_COUNTRY = "x-vercel-ip-country";
+export const VERCEL_GEO_REGION = "x-vercel-ip-country-region";
 
 export type RequestGeo = GeoContext & {
   regulated: boolean;
@@ -15,10 +20,14 @@ export function readGeoFromHeaders(headers: Headers): RequestGeo {
   const country =
     headers.get(GEO_HEADER_COUNTRY) ??
     headers.get("CF-IPCountry") ??
+    headers.get(VERCEL_GEO_COUNTRY) ??
+    headers.get("x-vercel-ip-country") ??
     null;
   const region =
     headers.get(GEO_HEADER_REGION) ??
     headers.get("CF-Region") ??
+    headers.get(VERCEL_GEO_REGION) ??
+    headers.get("x-vercel-ip-country-region") ??
     null;
 
   const geo: GeoContext = {
@@ -37,9 +46,7 @@ export function readGeoFromHeaders(headers: Headers): RequestGeo {
  * for downstream age-gate and checkout routing.
  *
  * - Public free path remains R-rated only.
- * - Day-1 live CTA is NOWPayments; Fanvue Checkout Links gated by
- *   FANVUE_CHECKOUT_APPROVED (default false). When approved, regulated geos
- *   may prefer Fanvue AV checkout (x-ah-checkout-rail hint).
+ * - Day-1 live CTA is NOWPayments; Fanvue = Experiences + OAuth (no Checkout Links).
  * - Crypto unlock still requires age_verified (enforced in API / entitlement).
  */
 export function middleware(request: NextRequest) {
@@ -58,12 +65,9 @@ export function middleware(request: NextRequest) {
   response.headers.set("x-ah-region", geo.region ?? "");
   response.headers.set("x-ah-regulated", geo.regulated ? "1" : "0");
 
-  // Hint preferred rail for regulated geos once Fanvue adult Checkout Links approved.
-  const fanvueApproved =
-    process.env.FANVUE_CHECKOUT_APPROVED?.trim().toLowerCase() === "true" ||
-    process.env.FANVUE_CHECKOUT_APPROVED?.trim() === "1";
-  if (geo.regulated && fanvueApproved) {
-    response.headers.set("x-ah-checkout-rail", "fanvue-av");
+  // Regulated geos may prefer Fanvue Experiences (AV via Fanvue); else NOWPayments.
+  if (geo.regulated) {
+    response.headers.set("x-ah-checkout-rail", "fanvue-experience");
   } else {
     response.headers.set("x-ah-checkout-rail", "nowpayments");
   }
