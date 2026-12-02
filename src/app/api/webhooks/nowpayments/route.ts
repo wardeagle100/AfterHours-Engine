@@ -4,16 +4,21 @@ import {
   verifyNowPaymentsIpn,
   type NowPaymentsIpnPayload,
 } from "@/lib/nowpayments";
+import { parseNowPaymentsOrderId } from "@/lib/nowpaymentsOrderId";
 import { siteConfig } from "@/config/siteConfig";
 import { matchCreditPackSku } from "@/lib/creditPacks";
 import { grantCredits } from "@/lib/credits";
 import { getScaffoldCreditStore } from "@/lib/fantasyStoreSingleton";
+import {
+  getViewerSession,
+  updateViewerSession,
+} from "@/lib/viewerSessionStore";
 
 /**
  * NOWPayments IPN callback.
+ * order_id = `${sessionId}` or `${sessionId}:${sku}` (see nowpaymentsOrderId.ts).
  * Verifies signature before Entitlement / credit-pack grant.
- * Crypto unlock requires age_verified on the ViewerSession (enforced at grant time).
- * Credit pack SKUs → grantCredits (idempotent on payment_id).
+ * Crypto unlock requires age_verified on the ViewerSession.
  */
 export async function POST(request: Request) {
   const rawBody = await request.text();
@@ -48,18 +53,25 @@ export async function POST(request: Request) {
 
   const orderId =
     typeof payload.order_id === "string" ? payload.order_id : null;
-  // order_id form for packs: `${sessionId}:${sku}` or plain session for ep1
-  const skuFromOrder = orderId?.includes(":")
-    ? orderId.split(":").slice(1).join(":")
-    : typeof payload.order_description === "string"
+  const parsed = parseNowPaymentsOrderId(orderId);
+  const sessionId = parsed.sessionId;
+  const skuFromOrder =
+    parsed.sku ??
+    (typeof payload.order_description === "string"
       ? payload.order_description
-      : null;
+      : null);
+
   const pack = matchCreditPackSku(skuFromOrder);
-  const sessionId = orderId?.includes(":")
-    ? orderId.split(":")[0]!
-    : orderId;
+  const ep1Sku = siteConfig.pricing.episode1.nowpayments.sku;
+  const isEp1 =
+    !pack &&
+    (skuFromOrder === null ||
+      skuFromOrder === ep1Sku ||
+      skuFromOrder === siteConfig.pricing.episode1.sku);
 
   let creditsGranted: number | null = null;
+  let entitlementGranted = false;
+
   if (pack && pack.rail === "nowpayments" && sessionId) {
     const paymentRef = String(payload.payment_id ?? orderId);
     const result = await grantCredits(
@@ -70,15 +82,31 @@ export async function POST(request: Request) {
       `nowpayments:${paymentRef}`,
     );
     creditsGranted = result.granted ? pack.credits : 0;
+  } else if (isEp1 && sessionId) {
+    const session = getViewerSession(sessionId);
+    if (
+      siteConfig.pricing.episode1.nowpayments.requiresAgeVerified &&
+      session &&
+      !session.ageVerified
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "age_verified_required" },
+        { status: 403 },
+      );
+    }
+    if (session) {
+      updateViewerSession(sessionId, { hasEntitlement: true });
+      entitlementGranted = true;
+    }
   }
 
-  // TODO: look up ViewerSession by order_id; refuse ep1 grant unless age_verified.
-  // siteConfig.pricing.episode1.nowpayments.requiresAgeVerified === true
   console.info("[nowpayments ipn] paid", {
     payment_id: payload.payment_id,
     order_id: payload.order_id,
-    sku: pack?.sku ?? siteConfig.pricing.episode1.nowpayments.sku,
+    sessionId,
+    sku: pack?.sku ?? (isEp1 ? ep1Sku : skuFromOrder),
     creditsGranted,
+    entitlementGranted,
     requiresAgeVerified:
       siteConfig.pricing.episode1.nowpayments.requiresAgeVerified,
   });
@@ -86,6 +114,8 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     received: true,
+    sessionId,
     creditsGranted,
+    entitlementGranted,
   });
 }

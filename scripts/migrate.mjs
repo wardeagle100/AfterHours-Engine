@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+/**
+ * Apply migrations/*.sql in lexicographic order against DATABASE_URL.
+ * Usage: npm run db:migrate
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, "..");
+const migrationsDir = path.join(root, "migrations");
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error("DATABASE_URL is not set. Export it before running db:migrate.");
+  process.exit(1);
+}
+
+const files = fs
+  .readdirSync(migrationsDir)
+  .filter((f) => f.endsWith(".sql"))
+  .sort((a, b) => a.localeCompare(b));
+
+if (files.length === 0) {
+  console.error(`No .sql files found in ${migrationsDir}`);
+  process.exit(1);
+}
+
+const client = new pg.Client({ connectionString: databaseUrl });
+
+async function main() {
+  await client.connect();
+  console.info(`Connected. Applying ${files.length} migration(s)…`);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      filename TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  for (const file of files) {
+    const already = await client.query(
+      "SELECT 1 FROM schema_migrations WHERE filename = $1",
+      [file],
+    );
+    if (already.rowCount > 0) {
+      console.info(`skip  ${file}`);
+      continue;
+    }
+
+    const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+    console.info(`apply ${file}`);
+    try {
+      await client.query("BEGIN");
+      await client.query(sql);
+      await client.query(
+        "INSERT INTO schema_migrations (filename) VALUES ($1)",
+        [file],
+      );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      console.error(`FAILED ${file}:`, err instanceof Error ? err.message : err);
+      process.exitCode = 1;
+      break;
+    }
+  }
+
+  await client.end();
+  if (process.exitCode) {
+    process.exit(process.exitCode);
+  }
+  console.info("Migrations complete.");
+}
+
+main().catch(async (err) => {
+  console.error(err);
+  try {
+    await client.end();
+  } catch {
+    /* ignore */
+  }
+  process.exit(1);
+});
