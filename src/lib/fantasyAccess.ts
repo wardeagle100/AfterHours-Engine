@@ -1,5 +1,5 @@
 /**
- * Catalog vs custom episode access.
+ * Catalog vs custom episode access (story_episodes).
  * Catalog: WHERE is_custom = FALSE AND published = TRUE
  * Custom nodes: owner_session_id === current session (+ age_verified if regulated).
  */
@@ -17,9 +17,13 @@ export type SessionAccessContext = {
   regulated: boolean;
 };
 
-/** SQL fragment for public catalog listings (migrations/004). */
+/** SQL fragment for public catalog listings on story_episodes (migrations/004). */
 export const CATALOG_EPISODE_WHERE =
   "is_custom = FALSE AND published = TRUE" as const;
+
+/** Fully qualified catalog filter for queries against story_episodes. */
+export const CATALOG_STORY_EPISODES_SQL =
+  "SELECT * FROM story_episodes WHERE is_custom = FALSE AND published = TRUE" as const;
 
 export function isCatalogEpisode(episode: EpisodeAccessRow): boolean {
   return episode.is_custom === false && episode.published === true;

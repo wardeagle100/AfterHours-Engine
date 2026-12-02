@@ -52,7 +52,7 @@ npm run dev
 | `src/app/api/auth/fanvue` | OAuth start + callback |
 | `src/app/api/webhooks/fanvue` | Raw body, probe, t/v0 multi-MAC, grant/revoke |
 | `migrations/002_compliance_and_fanvue_patch.sql` | fanvue UUIDs, webhook_events, no checkout URL |
-| `migrations/004_custom_fantasy_director.sql` | custom episodes, credit wallets/ledger, fantasy_jobs/scenes |
+| `migrations/004_custom_fantasy_director.sql` | story_episodes custom/owner/published + credit wallets/ledger + fantasy_jobs/scenes |
 | `src/lib/fantasyDirector.ts` | HARD_BLOCK_PATTERNS + buildFantasyStoryboard (elena_ah_v1) |
 | `src/lib/credits.ts` | reserveCredits / refundCredits / grantCredits |
 | `src/app/api/fantasy/storyboard` | 2-credit storyboard (refund on reject) |
