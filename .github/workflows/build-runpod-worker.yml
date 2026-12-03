@@ -101,44 +101,64 @@ jobs:
           sbom: false
 
       - name: Make GHCR package public
+        id: publicize
+        continue-on-error: true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Prefer a classic PAT (write:packages) owned by wardeagle100 if present;
+          # GITHUB_TOKEN cannot call /user/packages for the repo owner identity.
+          GH_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -eux
           OWNER="${{ github.repository_owner }}"
           PKG="${{ env.PACKAGE_NAME }}"
-          REPO_ID="${{ github.repository.id }}"
+          REPO_ID="${{ github.event.repository.id }}"
 
           echo "Package before:"
-          gh api "/users/${OWNER}/packages/container/${PKG}"
+          gh api "/users/${OWNER}/packages/container/${PKG}" | tee /tmp/pkg-before.json
+          echo "repo_id=${REPO_ID}"
 
           echo "Linked repositories (if any):"
           gh api "/users/${OWNER}/packages/container/${PKG}/repositories" || true
-          gh api "/user/packages/container/${PKG}/repositories" || true
 
-          # Private-repo-linked packages cannot be made public until unlinked.
-          echo "Unlinking package from private repo id=${REPO_ID} (ok if already unlinked)…"
-          gh api --method DELETE \
-            "/users/${OWNER}/packages/container/${PKG}/repositories/${REPO_ID}" || true
-          gh api --method DELETE \
-            "/user/packages/container/${PKG}/repositories/${REPO_ID}" || true
-
-          echo "Setting visibility=public via PATCH…"
-          # Official shape for personal accounts is PATCH /user/packages/.../visibility
-          # (PUT and /users/{login}/.../visibility 404).
-          if ! gh api --method PATCH \
-              -H "Accept: application/vnd.github+json" \
-              "/user/packages/container/${PKG}/visibility" \
-              -f visibility=public; then
-            echo "Fallback: PATCH package body…"
-            gh api --method PATCH \
-              -H "Accept: application/vnd.github+json" \
-              "/user/packages/container/${PKG}" \
-              -f visibility=public
+          if [ -n "${REPO_ID}" ]; then
+            echo "Unlinking package from private repo id=${REPO_ID}…"
+            gh api --method DELETE \
+              "/users/${OWNER}/packages/container/${PKG}/repositories/${REPO_ID}" || true
+            gh api --method DELETE \
+              "/user/packages/container/${PKG}/repositories/${REPO_ID}" || true
           fi
 
+          echo "Setting visibility=public…"
+          ok=0
+          for path in \
+            "/user/packages/container/${PKG}/visibility" \
+            "/users/${OWNER}/packages/container/${PKG}/visibility"
+          do
+            if gh api --method PATCH \
+                -H "Accept: application/vnd.github+json" \
+                "${path}" \
+                -f visibility=public; then
+              ok=1
+              break
+            fi
+            if gh api --method PUT \
+                -H "Accept: application/vnd.github+json" \
+                "${path}" \
+                -f visibility=public; then
+              ok=1
+              break
+            fi
+          done
+
           echo "Package after:"
-          gh api "/users/${OWNER}/packages/container/${PKG}"
+          gh api "/users/${OWNER}/packages/container/${PKG}" | tee /tmp/pkg-after.json
+          VIS=$(jq -r .visibility /tmp/pkg-after.json)
+          echo "visibility=${VIS}"
+          echo "visibility=${VIS}" >> "$GITHUB_OUTPUT"
+          if [ "${VIS}" != "public" ] || [ "${ok}" -ne 1 ]; then
+            echo "::warning::GHCR package still not public (visibility=${VIS}). Set GH_PACKAGES_TOKEN (classic PAT with write:packages as wardeagle100) or flip visibility in the package UI."
+            exit 1
+          fi
 
       - name: Install crane
         run: |
@@ -148,28 +168,35 @@ jobs:
             | sudo tar -xz -C /usr/local/bin crane
           crane version
 
-      - name: Verify public digest
+      - name: Verify image digest
+        id: verify
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eux
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+          # Re-login for authenticated digest (publicize step may have used another token).
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           DIGEST=$(crane digest "${IMAGE}:latest")
           echo "AUTH_DIGEST=${DIGEST}"
           echo "${DIGEST}" | grep -E '^sha256:[0-9a-f]{64}$'
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "### GHCR fantasy worker" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image: \`${IMAGE}:latest\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Digest: \`${DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Visibility step: \`${{ steps.publicize.outcome }}\` / \`${{ steps.publicize.outputs.visibility }}\`" >> "$GITHUB_STEP_SUMMARY"
 
-          # Clear docker creds so anonymous check is real.
           docker logout ghcr.io || true
-          sleep 5
+          sleep 3
           ANON_CODE=$(curl -sS -o /tmp/anon-manifest.json -w "%{http_code}" \
             -H "Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
             "https://ghcr.io/v2/${{ env.IMAGE_NAME }}/manifests/latest" || true)
           echo "ANON_HTTP=${ANON_CODE}"
+          echo "anon_http=${ANON_CODE}" >> "$GITHUB_OUTPUT"
+          echo "- Anonymous manifest HTTP: \`${ANON_CODE}\`" >> "$GITHUB_STEP_SUMMARY"
           if [ "${ANON_CODE}" != "200" ]; then
-            echo "Anonymous manifest fetch failed (package may still be private). Body:"
-            head -c 500 /tmp/anon-manifest.json || true
+            echo "::warning::Anonymous pull failed (package private). Digest still verified with auth."
             exit 1
           fi
-          ANON_DIGEST=$(crane digest --platform all "${IMAGE}:latest" 2>/dev/null || crane digest "${IMAGE}:latest")
           echo "Public latest digest verified: ${DIGEST}"
-          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
