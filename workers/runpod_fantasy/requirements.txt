@@ -1,14 +1,24 @@
 # Runtime deps for Custom Fantasy Director serverless worker.
 # Heavy ML weights are NOT downloaded at image build — load from /runpod-volume.
+#
+# Torch comes from the RunPod base image (2.4.0 + CUDA 12.4). Do NOT pip-install
+# torch here — a free resolve of qwen-tts would pull torch>=2.15 + CUDA 13 wheels
+# and blow past CPU builder time budgets.
 runpod>=1.7.0
 requests>=2.32.0
 soundfile>=0.12.1
 numpy>=1.26.0
 Pillow>=10.0.0
-torch>=2.2.0
 diffusers>=0.30.0
-transformers>=4.44.0
-accelerate>=0.33.0
+# qwen-tts 0.1.1 pins these exact versions
+transformers==4.57.3
+accelerate==1.12.0
 safetensors>=0.4.0
-# Qwen3-TTS package name may vary by vendor wheel; pin when publishing endpoint.
-# qwen-tts>=0.1.0
+einops>=0.8.0
+librosa>=0.10.0
+onnxruntime>=1.17.0
+sox>=1.5.0
+# Match base-image torch 2.4.x (avoids torchaudio dragging a newer torch).
+torchaudio==2.4.0
+# Installed in Dockerfile with --no-deps so pip does not re-resolve torch/gradio.
+# qwen-tts==0.1.1

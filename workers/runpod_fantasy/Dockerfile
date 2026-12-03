@@ -11,10 +11,12 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1
 
-# ffmpeg for AAC stems + fMP4 HLS (init.mp4)
+# ffmpeg for AAC stems + fMP4 HLS (init.mp4); sox for qwen-tts 25Hz tokenizer path
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ffmpeg \
       libsndfile1 \
+      sox \
+      libsox-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -22,7 +24,10 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 # Install CPU-friendly Python deps only — torch already in base image.
 # Do NOT prefetch HuggingFace / Civitai weights here.
-RUN pip install --no-cache-dir -r /app/requirements.txt
+# qwen-tts is a pure-Python wheel; --no-deps keeps pip from pulling a newer
+# torch/CUDA stack or the Gradio demo extras (not needed for serverless).
+RUN pip install --no-cache-dir -r /app/requirements.txt \
+ && pip install --no-cache-dir --no-deps "qwen-tts==0.1.1"
 
 COPY handler.py /app/handler.py
 
