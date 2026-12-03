@@ -10,7 +10,6 @@ import runpod
 import soundfile as sf
 import torch
 from diffusers import FluxPipeline
-from qwen_tts import Qwen3TTSModel
 
 VOLUME = Path(os.getenv("RUNPOD_VOLUME_PATH", "/runpod-volume"))
 BUNNY_HOST = os.environ["BUNNY_STORAGE_HOST"]
@@ -28,6 +27,25 @@ ELENA_REF_TEXT = (
 _flux_pipe = None
 _tts_model = None
 _tts_prompt = None
+_Qwen3TTSModel = None
+
+
+def _load_qwen3_tts_model_cls():
+    """Defer qwen_tts import so missing install yields a clear runtime error."""
+    global _Qwen3TTSModel
+    if _Qwen3TTSModel is not None:
+        return _Qwen3TTSModel
+    try:
+        from qwen_tts import Qwen3TTSModel as _Cls
+    except ImportError as exc:
+        raise RuntimeError(
+            "qwen_tts is not installed in this image. The Dockerfile must "
+            "`pip install --no-deps qwen-tts==0.1.1` after the pinned CPU deps in "
+            "requirements.txt. TTS weights still load from "
+            f"{VOLUME / 'models/Qwen3-TTS-12Hz-1.7B-Base'} at runtime."
+        ) from exc
+    _Qwen3TTSModel = _Cls
+    return _Qwen3TTSModel
 
 
 def bunny_put(local_path: Path, remote_path: str, content_type: str) -> str:
@@ -63,6 +81,7 @@ def get_flux() -> FluxPipeline:
 def get_tts():
     global _tts_model, _tts_prompt
     if _tts_model is None:
+        Qwen3TTSModel = _load_qwen3_tts_model_cls()
         _tts_model = Qwen3TTSModel.from_pretrained(
             str(VOLUME / "models/Qwen3-TTS-12Hz-1.7B-Base"),
             device_map="cuda:0",
