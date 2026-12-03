@@ -168,6 +168,41 @@ describe("turn meter FOR UPDATE + credits", () => {
   });
 });
 
+describe("LLM failure sanitizes + refunds", () => {
+  it("refunds turn+credits and never leaks upstream JSON to client", async () => {
+    const store = createMemoryRoleplayStore({
+      sessionId: "llmfail1",
+      roleplayTurnsRemaining: 3,
+      ageVerified: true,
+    });
+    const credits = createMemoryCreditStore();
+    await grantCredits(credits, "llmfail1", 10, "pack_purchase", "seed-fail");
+
+    const dirty =
+      'Roleplay LLM failed (401): {"error":{"message":"invalid api key secret=leak"}}';
+    const result = await runRoleplayTurn(
+      store,
+      credits,
+      { sessionId: "llmfail1", message: "Hey Elena, sit with me." },
+      {
+        llm: async () => {
+          throw new Error(dirty);
+        },
+      },
+    );
+
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.status, 502);
+      assert.equal(result.creditsCharged, 0);
+      assert.doesNotMatch(result.error, /secret=|invalid api key|\{/);
+      assert.match(result.error, /temporarily unavailable/i);
+    }
+    assert.equal(credits.getBalance("llmfail1"), 10);
+    assert.equal(store.getState("llmfail1")!.roleplayTurnsRemaining, 3);
+  });
+});
+
 describe("AI disclosure", () => {
   it("exports disclosure and answers AI questions", async () => {
     assert.match(AI_DISCLOSURE, /AI|synthetic/i);

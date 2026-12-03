@@ -1,0 +1,35 @@
+# Custom Fantasy Director — RunPod Serverless worker
+# CPU-build safe: no model downloads / GPU ops during `docker build`.
+# FLUX / Wan / Qwen3-TTS weights + Elena LoRA load at runtime from /runpod-volume.
+
+FROM runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    RUNPOD_VOLUME_PATH=/runpod-volume \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1
+
+# ffmpeg for AAC stems + fMP4 HLS (init.mp4)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ffmpeg \
+      libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements.txt /app/requirements.txt
+# Install CPU-friendly Python deps only — torch already in base image.
+# Do NOT prefetch HuggingFace / Civitai weights here.
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+COPY handler.py /app/handler.py
+
+# Models expected on network volume (mounted at runtime):
+#   /runpod-volume/models/FLUX.1-schnell
+#   /runpod-volume/models/Qwen3-TTS-12Hz-1.7B-Base
+#   /runpod-volume/loras/elena_ah_v1.safetensors
+#   /runpod-volume/voices/elena_master_ref.wav
+
+CMD ["python", "-u", "/app/handler.py"]

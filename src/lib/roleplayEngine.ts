@@ -12,6 +12,15 @@ import {
 } from "./credits";
 import { HARD_BLOCK_PATTERNS } from "./fantasyDirector";
 import {
+  CLIENT_SAFE_ROLEPLAY_LLM_ERROR,
+  assertOkLlmResponse,
+  clientSafeLlmError,
+  resolvePublicAppUrl,
+  resolveStoryboardLlmApiKey,
+  resolveStoryboardLlmBaseUrl,
+  resolveStoryboardLlmModel,
+} from "./llmConfig";
+import {
   buildRunpodRunBody,
   buildRunpodWebhookUrl,
   type RunpodWebhookMode,
@@ -189,9 +198,9 @@ const defaultLlm: RoleplayLlm = async ({
   recent,
   userMessage,
 }) => {
-  const baseUrl = process.env.STORYBOARD_LLM_BASE_URL ?? "https://api.x.ai/v1";
-  const apiKey = process.env.STORYBOARD_LLM_API_KEY ?? process.env.XAI_API_KEY;
-  const model = process.env.STORYBOARD_LLM_MODEL ?? "grok-4.7";
+  const baseUrl = resolveStoryboardLlmBaseUrl();
+  const apiKey = resolveStoryboardLlmApiKey();
+  const model = resolveStoryboardLlmModel();
 
   // Scaffold / offline: deterministic reply when no key (unit tests inject llm).
   if (!apiKey) {
@@ -233,9 +242,11 @@ const defaultLlm: RoleplayLlm = async ({
       messages,
     }),
   });
-  if (!res.ok) {
-    throw new Error(`Roleplay LLM failed (${res.status}): ${await res.text()}`);
-  }
+  await assertOkLlmResponse(
+    res,
+    CLIENT_SAFE_ROLEPLAY_LLM_ERROR,
+    "roleplayEngine",
+  );
   const data = (await res.json()) as {
     choices: Array<{ message: { content: string } }>;
   };
@@ -395,7 +406,7 @@ export async function runRoleplayTurn(
       userMessage: req.message.trim(),
     });
   } catch (err) {
-    // Refund turn meter + credits on LLM failure.
+    // Refund turn meter + credits on LLM failure (atomic with session save).
     session.roleplayTurnsRemaining += 1;
     await store.saveSession(session);
     if (creditStore && creditsCharged > 0) {
@@ -407,9 +418,13 @@ export async function runRoleplayTurn(
         `roleplay_turn_refund:${turnId}`,
       );
     }
+    console.error("[roleplayEngine] turn LLM failed; refunded", {
+      sessionId: req.sessionId,
+      turnId,
+    });
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "llm_failed",
+      error: clientSafeLlmError(err, CLIENT_SAFE_ROLEPLAY_LLM_ERROR),
       status: 502,
       creditsCharged: 0,
     };
@@ -449,8 +464,7 @@ export async function runRoleplayTurn(
   if (req.requestVoiceNote) {
     const secret =
       opts?.webhookSecret ?? process.env.RUNPOD_WEBHOOK_SECRET ?? "";
-    const siteUrl =
-      opts?.siteUrl ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+    const siteUrl = opts?.siteUrl ?? resolvePublicAppUrl();
 
     if (creditStore) {
       try {

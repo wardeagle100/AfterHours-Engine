@@ -54,6 +54,7 @@ def get_flux() -> FluxPipeline:
         _flux_pipe = FluxPipeline.from_pretrained(
             str(VOLUME / "models/FLUX.1-schnell"),
             torch_dtype=torch.bfloat16,
+            local_files_only=True,
         ).to("cuda")
         _flux_pipe.load_lora_weights(str(VOLUME / "loras/elena_ah_v1.safetensors"))
     return _flux_pipe
@@ -66,6 +67,7 @@ def get_tts():
             str(VOLUME / "models/Qwen3-TTS-12Hz-1.7B-Base"),
             device_map="cuda:0",
             dtype=torch.bfloat16,
+            local_files_only=True,
         )
         _tts_prompt = _tts_model.create_voice_clone_prompt(
             ref_audio=ELENA_REF_WAV,
@@ -91,6 +93,7 @@ def render_aac_stem(text: str, out_m4a: Path) -> None:
 
 
 def package_mp4_to_hls(mp4_path: Path, hls_dir: Path) -> None:
+    """fMP4 HLS with explicit init.mp4 (required by EpisodePlayer / Bunny path tokens)."""
     hls_dir.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
@@ -99,6 +102,7 @@ def package_mp4_to_hls(mp4_path: Path, hls_dir: Path) -> None:
             "-sc_threshold", "0", "-g", "48", "-keyint_min", "48",
             "-hls_time", "2", "-hls_playlist_type", "vod",
             "-hls_segment_type", "fmp4",
+            "-hls_fmp4_init_filename", "init.mp4",
             "-hls_segment_filename", str(hls_dir / "seg_%03d.m4s"),
             str(hls_dir / "playlist.m3u8"),
         ],
@@ -122,13 +126,35 @@ def animate_keyframe_wan22(image_url: str, motion_prompt: str, out_mp4: Path) ->
     out_mp4.write_bytes(vid_bytes)
 
 
+def handle_voice_note(inp: Dict[str, Any], tmp_dir: Path) -> Dict[str, Any]:
+    """Intertwined Roleplay voice_note — AAC stem to Bunny; webhook HMAC owned by app."""
+    message_id = inp["message_id"]
+    session_id = inp["session_id"]
+    text = inp["text"]
+    base_prefix = f"/private/{session_id}/voice/{message_id}"
+    out_m4a = tmp_dir / "voice_note.m4a"
+    render_aac_stem(text, out_m4a)
+    cdn_path = bunny_put(out_m4a, f"{base_prefix}/voice_note.m4a", "audio/mp4")
+    return {
+        "mode": "voice_note",
+        "message_id": message_id,
+        "job_id": inp.get("job_id", message_id),
+        "voice_note_cdn_path": cdn_path,
+        "cdn_host": BUNNY_CDN_HOST,
+    }
+
+
 def handler(event: Dict[str, Any]) -> Dict[str, Any]:
     inp = event["input"]
-    mode = inp["mode"]  # "storyboard" | "animate"
-    base_prefix = f"/private/{inp['session_id']}/{inp['job_id']}"
+    mode = inp["mode"]  # "storyboard" | "animate" | "voice_note"
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
+
+        if mode == "voice_note":
+            return handle_voice_note(inp, tmp_dir)
+
+        base_prefix = f"/private/{inp['session_id']}/{inp['job_id']}"
 
         if mode == "storyboard":
             pipe = get_flux()
@@ -154,7 +180,12 @@ def handler(event: Dict[str, Any]) -> Dict[str, Any]:
             render_aac_stem(full_line, tease_m4a)
             tease_cdn = bunny_put(tease_m4a, f"{base_prefix}/s1_tease.m4a", "audio/mp4")
 
-            return {"mode": "storyboard", "job_id": inp["job_id"], "keyframes": keyframes, "preview_voice_cdn_path": tease_cdn}
+            return {
+                "mode": "storyboard",
+                "job_id": inp["job_id"],
+                "keyframes": keyframes,
+                "preview_voice_cdn_path": tease_cdn,
+            }
 
         if mode == "animate":
             rendered_scenes: List[Dict[str, Any]] = []
@@ -167,7 +198,12 @@ def handler(event: Dict[str, Any]) -> Dict[str, Any]:
                 package_mp4_to_hls(mp4_file, hls_local)
                 hls_remote_dir = f"{base_prefix}/hls_s{idx}/"
                 for f in hls_local.iterdir():
-                    ctype = "application/vnd.apple.mpegurl" if f.suffix == ".m3u8" else "video/iso.segment"
+                    if f.name == "init.mp4":
+                        ctype = "video/mp4"
+                    elif f.suffix == ".m3u8":
+                        ctype = "application/vnd.apple.mpegurl"
+                    else:
+                        ctype = "video/iso.segment"
                     bunny_put(f, f"{hls_remote_dir}{f.name}", ctype)
 
                 pref_m4a = tmp_dir / f"s{idx}_prefix.m4a"

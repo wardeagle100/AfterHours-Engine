@@ -40,7 +40,11 @@ export function generateOAuthState(): string {
 }
 
 export function getFanvueRedirectUri(): string {
-  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const site =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "http://localhost:3000";
   return (
     process.env.FANVUE_OAUTH_REDIRECT_URI ??
     `${site.replace(/\/$/, "")}/api/auth/fanvue/callback`

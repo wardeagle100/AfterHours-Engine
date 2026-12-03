@@ -1,19 +1,31 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, Outfit } from "next/font/google";
+import localFont from "next/font/local";
 import { ComplianceFooter } from "@/components/compliance/ComplianceFooter";
 import { siteConfig } from "@/config/siteConfig";
 import "./globals.css";
 
-const display = Cormorant_Garamond({
+/** Self-hosted (build-safe): Google Fonts fetch via next/font/google fails in CI/agents. */
+const display = localFont({
+  src: [
+    { path: "./fonts/cormorant-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/cormorant-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/cormorant-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/cormorant-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-cormorant",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
-const body = Outfit({
+const body = localFont({
+  src: [
+    { path: "./fonts/outfit-300.woff2", weight: "300", style: "normal" },
+    { path: "./fonts/outfit-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/outfit-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/outfit-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/outfit-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-outfit",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {

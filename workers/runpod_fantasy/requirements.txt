@@ -1,0 +1,14 @@
+# Runtime deps for Custom Fantasy Director serverless worker.
+# Heavy ML weights are NOT downloaded at image build — load from /runpod-volume.
+runpod>=1.7.0
+requests>=2.32.0
+soundfile>=0.12.1
+numpy>=1.26.0
+Pillow>=10.0.0
+torch>=2.2.0
+diffusers>=0.30.0
+transformers>=4.44.0
+accelerate>=0.33.0
+safetensors>=0.4.0
+# Qwen3-TTS package name may vary by vendor wheel; pin when publishing endpoint.
+# qwen-tts>=0.1.0

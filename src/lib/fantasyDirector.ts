@@ -1,3 +1,11 @@
+import {
+  CLIENT_SAFE_LLM_ERROR,
+  assertOkLlmResponse,
+  resolveStoryboardLlmApiKey,
+  resolveStoryboardLlmBaseUrl,
+  resolveStoryboardLlmModel,
+} from "./llmConfig";
+
 const HARD_BLOCK_PATTERNS = [
   /\b(underage|minor|teen|schoolgirl|high\s*school|child|loli|barely\s*legal)\b/i,
   /\b(force[ds]?|rape|non-?consensual|drugged|asleep|unconscious|blackmail|coerc)\b/i,
@@ -45,9 +53,14 @@ export async function buildFantasyStoryboard(
     return { allowed: false, rejection_reason: preBlock, title: "", scenes: [] };
   }
 
-  const baseUrl = process.env.STORYBOARD_LLM_BASE_URL ?? "https://api.x.ai/v1";
-  const apiKey = process.env.STORYBOARD_LLM_API_KEY ?? process.env.XAI_API_KEY!;
-  const model = process.env.STORYBOARD_LLM_MODEL ?? "grok-4.7";
+  const baseUrl = resolveStoryboardLlmBaseUrl();
+  const apiKey = resolveStoryboardLlmApiKey();
+  const model = resolveStoryboardLlmModel();
+
+  if (!apiKey) {
+    console.error("[fantasyDirector] missing STORYBOARD_LLM_API_KEY / XAI_API_KEY");
+    throw new Error(CLIENT_SAFE_LLM_ERROR);
+  }
 
   const systemPrompt = `You are the compliance gate and cinematic storyboard director for an adult interactive POV series starring "Elena" (fictional 28-year-old woman, LoRA token "elena_ah_v1", dark wavy hair, warm olive skin, subtle collarbone tattoo).
 HARD COMPLIANCE RULES:
@@ -111,9 +124,7 @@ HARD COMPLIANCE RULES:
     }),
   });
 
-  if (!res.ok) {
-    throw new Error(`Storyboard LLM failed (${res.status}): ${await res.text()}`);
-  }
+  await assertOkLlmResponse(res, CLIENT_SAFE_LLM_ERROR, "fantasyDirector");
 
   const data = (await res.json()) as {
     choices: Array<{ message: { content: string } }>;
