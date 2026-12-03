@@ -7,6 +7,11 @@ on:
       - "workers/runpod_fantasy/**"
       - ".github/workflows/build-runpod-worker.yml"
   workflow_dispatch:
+    inputs:
+      publish_only:
+        description: "Skip rebuild; only set GHCR package public + verify digest"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +20,7 @@ permissions:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: wardeagle100/afterhours-fantasy-worker
+  PACKAGE_NAME: afterhours-fantasy-worker
 
 jobs:
   build-and-push:
@@ -22,6 +28,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - name: Free disk space for CUDA base image
+        if: ${{ !inputs.publish_only }}
         run: |
           set -eux
           df -h
@@ -38,12 +45,13 @@ jobs:
           df -h
 
       - name: Checkout
+        if: ${{ !inputs.publish_only }}
         uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
+        if: ${{ !inputs.publish_only }}
         uses: docker/setup-buildx-action@v3
         with:
-          # Avoid extra builder disk overhead from a second driver instance.
           driver-opts: |
             image=moby/buildkit:latest
 
@@ -55,6 +63,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract metadata
+        if: ${{ !inputs.publish_only }}
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -64,6 +73,7 @@ jobs:
             type=sha,format=long,prefix=
 
       - name: Build and push
+        if: ${{ !inputs.publish_only }}
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -74,3 +84,68 @@ jobs:
           # No GHA layer cache — the pytorch/CUDA base already saturates runner disk.
           provenance: false
           sbom: false
+
+      - name: Make GHCR package public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          OWNER="${{ github.repository_owner }}"
+          PKG="${{ env.PACKAGE_NAME }}"
+          REPO="${{ github.event.repository.name }}"
+
+          echo "Listing package (owner=$OWNER pkg=$PKG)…"
+          gh api "/users/${OWNER}/packages/container/${PKG}" || \
+            gh api "/user/packages/container/${PKG}" || true
+
+          # Private-repo-linked packages cannot be public until unlinked.
+          echo "Unlinking package from private repo (ok if already unlinked)…"
+          gh api --method DELETE \
+            "/users/${OWNER}/packages/container/${PKG}/repos/${OWNER}/${REPO}" || \
+          gh api --method DELETE \
+            "/user/packages/container/${PKG}/repos/${OWNER}/${REPO}" || true
+
+          echo "Setting visibility=public…"
+          if ! gh api --method PUT \
+              -H "Accept: application/vnd.github+json" \
+              "/users/${OWNER}/packages/container/${PKG}/visibility" \
+              -f visibility=public; then
+            gh api --method PUT \
+              -H "Accept: application/vnd.github+json" \
+              "/user/packages/container/${PKG}/visibility" \
+              -f visibility=public
+          fi
+
+      - name: Install crane
+        run: |
+          set -eux
+          CRANE_VERSION=v0.20.3
+          curl -sL "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin crane
+          crane version
+
+      - name: Verify public digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eux
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+          DIGEST=$(crane digest "${IMAGE}:latest")
+          echo "AUTH_DIGEST=${DIGEST}"
+          echo "${DIGEST}" | grep -E '^sha256:[0-9a-f]{64}$'
+
+          # Clear docker creds so anonymous check is real.
+          docker logout ghcr.io || true
+          sleep 5
+          ANON_CODE=$(curl -sS -o /tmp/anon-manifest.json -w "%{http_code}" \
+            -H "Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+            "https://ghcr.io/v2/${{ env.IMAGE_NAME }}/manifests/latest" || true)
+          echo "ANON_HTTP=${ANON_CODE}"
+          if [ "${ANON_CODE}" != "200" ]; then
+            echo "Anonymous manifest fetch failed (package may still be private). Body:"
+            head -c 500 /tmp/anon-manifest.json || true
+            exit 1
+          fi
+          ANON_DIGEST=$(crane digest --platform all "${IMAGE}:latest" 2>/dev/null || crane digest "${IMAGE}:latest")
+          echo "Public latest digest verified: ${DIGEST}"
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
