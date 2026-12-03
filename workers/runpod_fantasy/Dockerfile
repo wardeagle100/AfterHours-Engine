@@ -21,7 +21,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt /app/requirements.txt
+# Build from repo root: docker build -f workers/runpod_fantasy/Dockerfile .
+COPY workers/runpod_fantasy/requirements.txt /app/requirements.txt
 # Install CPU-friendly Python deps only — torch already in base image.
 # Do NOT prefetch HuggingFace / Civitai weights here.
 # qwen-tts is a pure-Python wheel; --no-deps keeps pip from pulling a newer
@@ -29,7 +30,7 @@ COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt \
  && pip install --no-cache-dir --no-deps "qwen-tts==0.1.1"
 
-COPY handler.py /app/handler.py
+COPY workers/runpod_fantasy/handler.py /app/handler.py
 
 # Models expected on network volume (mounted at runtime):
 #   /runpod-volume/models/FLUX.1-schnell
