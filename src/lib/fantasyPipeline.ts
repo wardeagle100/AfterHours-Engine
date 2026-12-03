@@ -30,6 +30,11 @@ import {
   type FantasySceneArtifact,
 } from "./fantasyJobs";
 import {
+  CLIENT_SAFE_LLM_ERROR,
+  clientSafeLlmError,
+  resolvePublicAppUrl,
+} from "./llmConfig";
+import {
   buildRunpodRunBody,
   buildRunpodWebhookUrl,
   type RunpodWebhookMode,
@@ -182,8 +187,7 @@ export async function startFantasyStoryboard(
       };
     }
 
-    const siteUrl =
-      opts?.siteUrl ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+    const siteUrl = opts?.siteUrl ?? resolvePublicAppUrl();
     const secret =
       opts?.webhookSecret ?? process.env.RUNPOD_WEBHOOK_SECRET ?? "dev_webhook_secret";
     const webhook = buildRunpodWebhookUrl({
@@ -262,10 +266,14 @@ export async function startFantasyStoryboard(
         balanceCredits: err.available,
       };
     }
+    console.error("[fantasyPipeline] storyboard failed; refunded hold", {
+      jobId,
+      sessionId: req.sessionId,
+    });
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "storyboard_failed",
-      status: 500,
+      error: clientSafeLlmError(err, CLIENT_SAFE_LLM_ERROR),
+      status: 502,
       creditsCharged: 0,
     };
   }
@@ -308,8 +316,7 @@ export async function startFantasyAnimate(
       holdKey,
     );
 
-    const siteUrl =
-      opts.siteUrl ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+    const siteUrl = opts.siteUrl ?? resolvePublicAppUrl();
     const secret =
       opts.webhookSecret ?? process.env.RUNPOD_WEBHOOK_SECRET ?? "dev_webhook_secret";
     const webhook = buildRunpodWebhookUrl({
@@ -367,10 +374,14 @@ export async function startFantasyAnimate(
       "animate_refund",
       `job_refund:${opts.jobId}:animate`,
     ).catch(() => undefined);
+    console.error("[fantasyPipeline] animate failed; refunded hold", {
+      jobId: opts.jobId,
+      sessionId: opts.sessionId,
+    });
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "animate_failed",
-      status: 500,
+      error: "Animation service temporarily unavailable. Please try again.",
+      status: 502,
       creditsCharged: 0,
     };
   }
