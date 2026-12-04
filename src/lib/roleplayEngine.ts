@@ -15,9 +15,9 @@ import {
   CLIENT_SAFE_LLM_KEY_MISSING_ERROR,
   CLIENT_SAFE_ROLEPLAY_LLM_ERROR,
   UpstreamLlmError,
-  assertOkLlmResponse,
   clientSafeLlmError,
   isProductionRuntime,
+  postStoryboardChatCompletion,
   resolvePublicAppUrl,
   resolveStoryboardLlmApiKey,
   resolveStoryboardLlmApiKeySource,
@@ -202,24 +202,22 @@ const defaultLlm: RoleplayLlm = async ({
   recent,
   userMessage,
 }) => {
-  const baseUrl = resolveStoryboardLlmBaseUrl();
   const apiKey = resolveStoryboardLlmApiKey();
-  const keySource = resolveStoryboardLlmApiKeySource();
-  const model = resolveStoryboardLlmModel();
 
   // Never invent LLM replies in production. Local/tests may inject `opts.llm`.
   if (!apiKey) {
     console.error("[roleplayEngine] LLM API key missing", {
       checked: ["STORYBOARD_LLM_API_KEY", "XAI_API_KEY"],
       production: isProductionRuntime(),
-      baseUrl,
-      model,
+      baseUrl: resolveStoryboardLlmBaseUrl(),
+      model: resolveStoryboardLlmModel(),
     });
     if (isProductionRuntime()) {
       throw new UpstreamLlmError(
         503,
         CLIENT_SAFE_LLM_KEY_MISSING_ERROR,
         "missing STORYBOARD_LLM_API_KEY and XAI_API_KEY",
+        "missing_api_key",
       );
     }
     // Dev/scaffold only — deterministic offline reply for local smoke.
@@ -231,12 +229,6 @@ const defaultLlm: RoleplayLlm = async ({
     }
     return `(${persona}) I lean closer, rain ticking the glass. Tell me what you want next — I'm listening.`;
   }
-
-  console.info("[roleplayEngine] calling LLM", {
-    keySource,
-    baseUrl,
-    model,
-  });
 
   const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> =
     [{ role: "system", content: personaSystemPrompt(persona) }];
@@ -255,27 +247,13 @@ const defaultLlm: RoleplayLlm = async ({
   }
   messages.push({ role: "user", content: userMessage });
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.7,
-      messages,
-    }),
+  const result = await postStoryboardChatCompletion({
+    messages,
+    temperature: 0.7,
+    logLabel: "roleplayEngine",
+    clientMessage: CLIENT_SAFE_ROLEPLAY_LLM_ERROR,
   });
-  await assertOkLlmResponse(
-    res,
-    CLIENT_SAFE_ROLEPLAY_LLM_ERROR,
-    "roleplayEngine",
-  );
-  const data = (await res.json()) as {
-    choices: Array<{ message: { content: string } }>;
-  };
-  return data.choices[0]!.message.content.trim();
+  return result.content;
 };
 
 export type VoiceNoteSubmitter = (opts: {
@@ -450,7 +428,8 @@ export async function runRoleplayTurn(
       turnId,
       status,
       keySource: resolveStoryboardLlmApiKeySource(),
-      // serverDetail may include truncated upstream body — keep server-side only
+      errorName: err instanceof Error ? err.name : "unknown",
+      errorType: err instanceof UpstreamLlmError ? err.errorType ?? null : null,
       hasServerDetail: err instanceof UpstreamLlmError && Boolean(err.serverDetail),
     });
     return {

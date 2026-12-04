@@ -125,6 +125,7 @@ export const siteConfig = {
       i2vLicense: "Apache-2.0" as const,
       storyboardLlmDefaultBaseUrl: "https://api.x.ai/v1",
       storyboardLlmDefaultModel: "grok-4.7",
+      storyboardLlmDefaultReasoningEffort: "low" as const,
       runpodWebhookSigQuery: "sig" as const,
     },
   },

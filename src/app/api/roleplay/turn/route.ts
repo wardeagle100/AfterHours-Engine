@@ -9,6 +9,9 @@ import {
   type RoleplayPersona,
 } from "@/lib/roleplayEngine";
 
+/** grok-4.7 reasoning needs headroom beyond default serverless limits. */
+export const maxDuration = 60;
+
 /**
  * POST /api/roleplay/turn
  * Compliance pre-screen → 422; regulated age-gate → 403;

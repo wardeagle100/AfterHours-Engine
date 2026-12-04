@@ -6,19 +6,35 @@ import {
   UpstreamLlmError,
   assertOkLlmResponse,
   clientSafeLlmError,
+  describeLlmApiKeyShape,
+  extractUpstreamErrorType,
+  isIncorrectApiKeyUpstream,
   isProductionRuntime,
+  postStoryboardChatCompletion,
+  resolveAlternateLlmApiKey,
   resolvePublicAppUrl,
   resolveStoryboardLlmApiKey,
   resolveStoryboardLlmApiKeySource,
   resolveStoryboardLlmBaseUrl,
   resolveStoryboardLlmModel,
+  resolveStoryboardLlmReasoningEffort,
+  sanitizeLlmApiKey,
 } from "./llmConfig";
 
+describe("sanitizeLlmApiKey", () => {
+  it("strips BOM, wrapping quotes, and Bearer prefix", () => {
+    assert.equal(sanitizeLlmApiKey('\uFEFF"xai-abc"'), "xai-abc");
+    assert.equal(sanitizeLlmApiKey("'xai-abc'"), "xai-abc");
+    assert.equal(sanitizeLlmApiKey("Bearer xai-abc"), "xai-abc");
+    assert.equal(sanitizeLlmApiKey("  xai-abc  "), "xai-abc");
+  });
+});
+
 describe("resolveStoryboardLlmApiKey", () => {
-  it("prefers STORYBOARD_LLM_API_KEY and trims", () => {
+  it("prefers STORYBOARD_LLM_API_KEY and sanitizes", () => {
     assert.equal(
       resolveStoryboardLlmApiKey({
-        STORYBOARD_LLM_API_KEY: "  sk-story  ",
+        STORYBOARD_LLM_API_KEY: '  "sk-story"  ',
         XAI_API_KEY: "sk-xai",
       } as NodeJS.ProcessEnv),
       "sk-story",
@@ -67,6 +83,23 @@ describe("resolveStoryboardLlmApiKey", () => {
   });
 });
 
+describe("resolveAlternateLlmApiKey", () => {
+  it("returns the other distinct key when preferred fails", () => {
+    const env = {
+      STORYBOARD_LLM_API_KEY: "sk-story",
+      XAI_API_KEY: "sk-xai",
+    } as NodeJS.ProcessEnv;
+    assert.deepEqual(resolveAlternateLlmApiKey("STORYBOARD_LLM_API_KEY", env), {
+      key: "sk-xai",
+      source: "XAI_API_KEY",
+    });
+    assert.equal(resolveAlternateLlmApiKey("STORYBOARD_LLM_API_KEY", {
+      STORYBOARD_LLM_API_KEY: "same",
+      XAI_API_KEY: "same",
+    } as NodeJS.ProcessEnv), null);
+  });
+});
+
 describe("isProductionRuntime", () => {
   it("treats VERCEL_ENV=production as production", () => {
     assert.equal(
@@ -89,6 +122,25 @@ describe("resolveStoryboardLlm defaults", () => {
     assert.equal(
       resolveStoryboardLlmModel({} as NodeJS.ProcessEnv),
       "grok-4.7",
+    );
+    assert.equal(
+      resolveStoryboardLlmReasoningEffort({} as NodeJS.ProcessEnv),
+      "low",
+    );
+  });
+
+  it("normalizes host-only and chat/completions base URLs", () => {
+    assert.equal(
+      resolveStoryboardLlmBaseUrl({
+        STORYBOARD_LLM_BASE_URL: "https://api.x.ai",
+      } as NodeJS.ProcessEnv),
+      "https://api.x.ai/v1",
+    );
+    assert.equal(
+      resolveStoryboardLlmBaseUrl({
+        STORYBOARD_LLM_BASE_URL: "https://api.x.ai/v1/chat/completions",
+      } as NodeJS.ProcessEnv),
+      "https://api.x.ai/v1",
     );
   });
 });
@@ -125,10 +177,44 @@ describe("upstream error sanitization", () => {
         assert.ok(err instanceof UpstreamLlmError);
         assert.equal(err.message, CLIENT_SAFE_LLM_ERROR);
         assert.doesNotMatch(err.message, /secret=|invalid api key/i);
+        assert.equal(err.errorType, "auth");
         assert.match(err.serverDetail ?? "", /invalid api key/);
         return true;
       },
     );
+  });
+
+  it("extractUpstreamErrorType prefers code field", () => {
+    assert.equal(
+      extractUpstreamErrorType(
+        JSON.stringify({
+          code: "invalid-argument",
+          error: "Incorrect API key provided.",
+        }),
+      ),
+      "invalid-argument",
+    );
+  });
+
+  it("isIncorrectApiKeyUpstream detects xAI invalid key responses", () => {
+    const err = new UpstreamLlmError(
+      400,
+      CLIENT_SAFE_LLM_ERROR,
+      '{"code":"invalid-argument","error":"Incorrect API key provided."}',
+      "invalid-argument",
+    );
+    assert.equal(isIncorrectApiKeyUpstream(err), true);
+    assert.equal(
+      isIncorrectApiKeyUpstream(new UpstreamLlmError(500, "x", "boom", "server")),
+      false,
+    );
+  });
+
+  it("describeLlmApiKeyShape never returns the secret", () => {
+    assert.deepEqual(describeLlmApiKeyShape("xai-abc123"), {
+      length: 10,
+      prefixKind: "xai",
+    });
   });
 
   it("clientSafeLlmError strips raw Error.message with JSON", () => {
@@ -140,5 +226,58 @@ describe("upstream error sanitization", () => {
       clientSafeLlmError(dirty, CLIENT_SAFE_ROLEPLAY_LLM_ERROR),
       CLIENT_SAFE_ROLEPLAY_LLM_ERROR,
     );
+  });
+});
+
+describe("postStoryboardChatCompletion", () => {
+  it("retries once with XAI_API_KEY when preferred key is incorrect", async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls += 1;
+      const auth = String(
+        (init?.headers as Record<string, string>)?.Authorization ?? "",
+      );
+      if (calls === 1) {
+        assert.match(auth, /Bearer bad-key$/);
+        return new Response(
+          JSON.stringify({
+            code: "invalid-argument",
+            error: "Incorrect API key provided.",
+          }),
+          { status: 400 },
+        );
+      }
+      assert.match(auth, /Bearer good-key$/);
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        reasoning_effort?: string;
+        model?: string;
+      };
+      assert.equal(body.reasoning_effort, "low");
+      assert.equal(body.model, "grok-4.7");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "hello from alternate" } }],
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    try {
+      const result = await postStoryboardChatCompletion({
+        messages: [{ role: "user", content: "hi" }],
+        logLabel: "testRetry",
+        clientMessage: CLIENT_SAFE_LLM_ERROR,
+        env: {
+          STORYBOARD_LLM_API_KEY: "bad-key",
+          XAI_API_KEY: "good-key",
+        } as NodeJS.ProcessEnv,
+      });
+      assert.equal(result.content, "hello from alternate");
+      assert.equal(result.keySource, "XAI_API_KEY");
+      assert.equal(calls, 2);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
