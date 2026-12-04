@@ -45,7 +45,9 @@ export default function RootLayout({
       >
         <div className="ah-ambient" aria-hidden />
         <main className="relative z-[1] flex-1">{children}</main>
-        <div className="relative z-[1]">
+        {/* Keep footer below fixed drawers (portaled at z-50); same z as main
+            previously let the footer stacking context paint over drawer inputs. */}
+        <div className="relative z-0">
           <ComplianceFooter />
         </div>
       </body>

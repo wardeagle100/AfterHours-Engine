@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { signBunnyAdvancedUrl, signBunnyUrl } from "./bunnySigner";
+import {
+  resolveTokenPathForMedia,
+  signBunnyAdvancedUrl,
+  signBunnyUrl,
+} from "./bunnySigner";
 
 const SECURITY_KEY = "SecurityKey";
 const EXPIRES_AT = 1598024587;
@@ -125,6 +129,39 @@ describe("signBunnyUrl", () => {
     assert.equal(
       url,
       "https://alias-pull.b-cdn.net/bcdn_token=HS256-uVZvT3SbEoVKYJyDJgbcsDmSFf73cv-uNUVaJiKWpbQ&token_path=%2Fabc&expires=1598024587/abc/playlist.m3u8",
+    );
+  });
+
+  it("ignores mismatched BUNNY_TOKEN_AUTH_DIR_PATH for episode media", () => {
+    process.env.BUNNY_CDN_HOST = "token-tester.b-cdn.net";
+    process.env.BUNNY_TOKEN_AUTH_KEY = SECURITY_KEY;
+    process.env.BUNNY_TOKEN_AUTH_DIR_PATH = "/hls/";
+
+    const url = signBunnyUrl({
+      path: "/episodes/ep1/bar_intro/",
+      expiresAt: EXPIRES_AT,
+      isDirectory: true,
+    });
+
+    assert.match(url, /token_path=%2Fepisodes%2Fep1%2Fbar_intro%2F/);
+    assert.doesNotMatch(url, /token_path=%2Fhls/);
+  });
+});
+
+describe("resolveTokenPathForMedia", () => {
+  it("uses configured dir when it prefixes the media path", () => {
+    process.env.BUNNY_TOKEN_AUTH_DIR_PATH = "/episodes/";
+    assert.equal(
+      resolveTokenPathForMedia("/episodes/ep1/bar_intro/playlist.m3u8"),
+      "/episodes",
+    );
+  });
+
+  it("falls back to media directory when configured dir mismatches", () => {
+    process.env.BUNNY_TOKEN_AUTH_DIR_PATH = "/hls/";
+    assert.equal(
+      resolveTokenPathForMedia("/episodes/ep1/bar_intro/"),
+      "/episodes/ep1/bar_intro/",
     );
   });
 });

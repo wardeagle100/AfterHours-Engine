@@ -12,6 +12,7 @@ import {
   getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
 import { grantCredits } from "@/lib/credits";
+import { isRegulatedJurisdiction } from "@/config/compliance";
 
 /**
  * POST /api/playback/session — create anonymous viewer session.
@@ -20,10 +21,29 @@ import { grantCredits } from "@/lib/credits";
  * PATCH /api/playback/session — age clickwrap / entitlement / attribution stubs.
  */
 export async function POST(request: Request) {
-  // Next 15+: headers() is async
+  // Next 15+: headers() is async. Middleware stamps x-ah-* (not x-ah-geo-*).
   const hdrs = await headers();
-  const geoCountry = hdrs.get("x-ah-geo-country") ?? hdrs.get("cf-ipcountry");
-  const geoRegion = hdrs.get("x-ah-geo-region");
+  const geoCountry =
+    hdrs.get("x-ah-country") ||
+    hdrs.get("x-ah-geo-country") ||
+    hdrs.get("cf-ipcountry") ||
+    hdrs.get("x-vercel-ip-country") ||
+    null;
+  const geoRegion =
+    hdrs.get("x-ah-region") ||
+    hdrs.get("x-ah-geo-region") ||
+    hdrs.get("cf-region") ||
+    hdrs.get("x-vercel-ip-country-region") ||
+    null;
+  const regulatedHeader = hdrs.get("x-ah-regulated");
+  const geo = {
+    country: geoCountry ? geoCountry.toUpperCase() : null,
+    region: geoRegion ? geoRegion.toUpperCase() : null,
+  };
+  const regulatedFromGeo =
+    regulatedHeader === "1" ||
+    regulatedHeader === "true" ||
+    isRegulatedJurisdiction(geo);
 
   let body: {
     displayName?: string;
@@ -41,11 +61,17 @@ export async function POST(request: Request) {
     /* empty body ok */
   }
 
+  // Prefer middleware/geo stamp over client body (clients must not self-clear regulation).
+  const regulated =
+    typeof body.regulated === "boolean"
+      ? body.regulated || regulatedFromGeo
+      : regulatedFromGeo;
+
   const session = createViewerSession({
     displayName: body.displayName,
     phoneticKey: body.phoneticKey,
     ttsSpelling: body.ttsSpelling,
-    regulated: body.regulated,
+    regulated,
     ageVerified: body.ageVerified,
     entryNodeId: ROOM_412_EP1.entryNodeId,
     referredByCode: body.referredByCode ?? body.ref,
@@ -67,8 +93,8 @@ export async function POST(request: Request) {
   locked.regulated = session.regulated;
   locked.ageVerified = session.ageVerified;
   locked.geo = {
-    country: geoCountry ?? (session.regulated ? "US" : "US"),
-    region: geoRegion ?? (session.regulated ? "TX" : "CA"),
+    country: geo.country,
+    region: geo.region,
   };
   await rp.saveSession(locked);
 

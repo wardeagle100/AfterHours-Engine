@@ -168,6 +168,49 @@ describe("turn meter FOR UPDATE + credits", () => {
   });
 });
 
+describe("production missing LLM key", () => {
+  it("returns client-safe 503 and does not invent a reply", async () => {
+    const prevVercel = process.env.VERCEL_ENV;
+    const prevStory = process.env.STORYBOARD_LLM_API_KEY;
+    const prevXai = process.env.XAI_API_KEY;
+    process.env.VERCEL_ENV = "production";
+    delete process.env.STORYBOARD_LLM_API_KEY;
+    delete process.env.XAI_API_KEY;
+
+    const store = createMemoryRoleplayStore({
+      sessionId: "nokey1",
+      roleplayTurnsRemaining: 2,
+      ageVerified: true,
+    });
+    const credits = createMemoryCreditStore();
+    await grantCredits(credits, "nokey1", 5, "pack_purchase", "seed-nokey");
+
+    try {
+      const result = await runRoleplayTurn(
+        store,
+        credits,
+        { sessionId: "nokey1", message: "Hi Elena" },
+        // Force default LLM path (no injected stub).
+      );
+      assert.equal(result.ok, false);
+      if (!result.ok) {
+        assert.equal(result.status, 503);
+        assert.match(result.error, /temporarily unavailable/i);
+        assert.doesNotMatch(result.error, /STORYBOARD|XAI|api\.x\.ai/i);
+      }
+      assert.equal(store.getState("nokey1")!.roleplayTurnsRemaining, 2);
+      assert.equal(credits.getBalance("nokey1"), 5);
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL_ENV;
+      else process.env.VERCEL_ENV = prevVercel;
+      if (prevStory === undefined) delete process.env.STORYBOARD_LLM_API_KEY;
+      else process.env.STORYBOARD_LLM_API_KEY = prevStory;
+      if (prevXai === undefined) delete process.env.XAI_API_KEY;
+      else process.env.XAI_API_KEY = prevXai;
+    }
+  });
+});
+
 describe("LLM failure sanitizes + refunds", () => {
   it("refunds turn+credits and never leaks upstream JSON to client", async () => {
     const store = createMemoryRoleplayStore({

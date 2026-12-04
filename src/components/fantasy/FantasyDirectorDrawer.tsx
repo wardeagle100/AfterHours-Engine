@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 type FantasyDirectorDrawerProps = {
   open: boolean;
@@ -35,6 +36,11 @@ export function FantasyDirectorDrawer({
   const [job, setJob] = useState<JobPoll | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [source, setSource] = useState<"prompt" | "roleplay">("prompt");
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open || !job?.id) return;
@@ -125,11 +131,11 @@ export function FantasyDirectorDrawer({
     }
   }
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  return createPortal(
     <aside
-      className="ah-drawer ah-glass fixed inset-y-0 right-0 z-40 flex w-full max-w-[400px] flex-col shadow-[0_0_80px_rgba(0,0,0,0.55)]"
+      className="ah-drawer ah-glass fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col shadow-[0_0_80px_rgba(0,0,0,0.55)]"
       aria-label="Custom Fantasy Director"
     >
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-4">
@@ -219,6 +225,7 @@ export function FantasyDirectorDrawer({
           </div>
         ) : null}
       </div>
-    </aside>
+    </aside>,
+    document.body,
   );
 }
