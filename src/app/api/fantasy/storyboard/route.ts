@@ -5,6 +5,9 @@ import {
   getScaffoldFantasyJobStore,
 } from "@/lib/fantasyStoreSingleton";
 
+/** grok-4.7 reasoning + structured JSON needs headroom beyond default limits. */
+export const maxDuration = 60;
+
 /**
  * POST /api/fantasy/storyboard
  * Reserve 2 credits → compliance + LLM storyboard → RunPod storyboard with HMAC webhook.

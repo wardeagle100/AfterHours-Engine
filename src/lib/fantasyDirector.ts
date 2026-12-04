@@ -1,7 +1,9 @@
 import {
   CLIENT_SAFE_LLM_ERROR,
-  assertOkLlmResponse,
+  UpstreamLlmError,
+  postStoryboardChatCompletion,
   resolveStoryboardLlmApiKey,
+  resolveStoryboardLlmApiKeySource,
   resolveStoryboardLlmBaseUrl,
   resolveStoryboardLlmModel,
 } from "./llmConfig";
@@ -53,13 +55,20 @@ export async function buildFantasyStoryboard(
     return { allowed: false, rejection_reason: preBlock, title: "", scenes: [] };
   }
 
-  const baseUrl = resolveStoryboardLlmBaseUrl();
   const apiKey = resolveStoryboardLlmApiKey();
-  const model = resolveStoryboardLlmModel();
-
   if (!apiKey) {
-    console.error("[fantasyDirector] missing STORYBOARD_LLM_API_KEY / XAI_API_KEY");
-    throw new Error(CLIENT_SAFE_LLM_ERROR);
+    console.error("[fantasyDirector] missing STORYBOARD_LLM_API_KEY / XAI_API_KEY", {
+      checked: ["STORYBOARD_LLM_API_KEY", "XAI_API_KEY"],
+      keySource: resolveStoryboardLlmApiKeySource(),
+      baseUrl: resolveStoryboardLlmBaseUrl(),
+      model: resolveStoryboardLlmModel(),
+    });
+    throw new UpstreamLlmError(
+      503,
+      CLIENT_SAFE_LLM_ERROR,
+      "missing STORYBOARD_LLM_API_KEY and XAI_API_KEY",
+      "missing_api_key",
+    );
   }
 
   const systemPrompt = `You are the compliance gate and cinematic storyboard director for an adult interactive POV series starring "Elena" (fictional 28-year-old woman, LoRA token "elena_ah_v1", dark wavy hair, warm olive skin, subtle collarbone tattoo).
@@ -70,64 +79,53 @@ HARD COMPLIANCE RULES:
 4. LIP-SYNC FRAMING RULE: Frame shots as intimate eye-contact before speaking, ear-whisper close-ups, or over-the-shoulder POV so spoken audio splices never clash with visible lip syllables.
 5. Split spoken lines around the viewer's name ("${chosenName}") into short dialogue_prefix and dialogue_suffix strings (do NOT include the viewer's name inside prefix or suffix).`;
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.5,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "fantasy_storyboard",
-          strict: true,
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            required: ["allowed", "rejection_reason", "title", "scenes"],
-            properties: {
-              allowed: { type: "boolean" },
-              rejection_reason: { type: ["string", "null"] },
-              title: { type: "string" },
-              scenes: {
-                type: "array",
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: [
-                    "scene_index",
-                    "flux_image_prompt",
-                    "wan_motion_prompt",
-                    "dialogue_prefix",
-                    "dialogue_suffix",
-                  ],
-                  properties: {
-                    scene_index: { type: "integer", enum: [1, 2, 3] },
-                    flux_image_prompt: { type: "string" },
-                    wan_motion_prompt: { type: "string" },
-                    dialogue_prefix: { type: "string" },
-                    dialogue_suffix: { type: "string" },
-                  },
+  const { content } = await postStoryboardChatCompletion({
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+    temperature: 0.5,
+    logLabel: "fantasyDirector",
+    clientMessage: CLIENT_SAFE_LLM_ERROR,
+    responseFormat: {
+      type: "json_schema",
+      json_schema: {
+        name: "fantasy_storyboard",
+        strict: true,
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["allowed", "rejection_reason", "title", "scenes"],
+          properties: {
+            allowed: { type: "boolean" },
+            rejection_reason: { type: ["string", "null"] },
+            title: { type: "string" },
+            scenes: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: [
+                  "scene_index",
+                  "flux_image_prompt",
+                  "wan_motion_prompt",
+                  "dialogue_prefix",
+                  "dialogue_suffix",
+                ],
+                properties: {
+                  scene_index: { type: "integer", enum: [1, 2, 3] },
+                  flux_image_prompt: { type: "string" },
+                  wan_motion_prompt: { type: "string" },
+                  dialogue_prefix: { type: "string" },
+                  dialogue_suffix: { type: "string" },
                 },
               },
             },
           },
         },
       },
-    }),
+    },
   });
 
-  await assertOkLlmResponse(res, CLIENT_SAFE_LLM_ERROR, "fantasyDirector");
-
-  const data = (await res.json()) as {
-    choices: Array<{ message: { content: string } }>;
-  };
-  return JSON.parse(data.choices[0].message.content) as StoryboardDecision;
+  return JSON.parse(content) as StoryboardDecision;
 }

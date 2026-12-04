@@ -31,8 +31,10 @@ import {
 } from "./fantasyJobs";
 import {
   CLIENT_SAFE_LLM_ERROR,
+  UpstreamLlmError,
   clientSafeLlmError,
   resolvePublicAppUrl,
+  resolveStoryboardLlmApiKeySource,
 } from "./llmConfig";
 import {
   buildRunpodRunBody,
@@ -266,14 +268,20 @@ export async function startFantasyStoryboard(
         balanceCredits: err.available,
       };
     }
+    const upstreamStatus =
+      err instanceof UpstreamLlmError && err.status >= 400 ? err.status : 502;
     console.error("[fantasyPipeline] storyboard failed; refunded hold", {
       jobId,
       sessionId: req.sessionId,
+      status: upstreamStatus,
+      keySource: resolveStoryboardLlmApiKeySource(),
+      errorName: err instanceof Error ? err.name : "unknown",
+      errorType: err instanceof UpstreamLlmError ? err.errorType ?? null : null,
     });
     return {
       ok: false,
       error: clientSafeLlmError(err, CLIENT_SAFE_LLM_ERROR),
-      status: 502,
+      status: upstreamStatus === 503 ? 503 : 502,
       creditsCharged: 0,
     };
   }
