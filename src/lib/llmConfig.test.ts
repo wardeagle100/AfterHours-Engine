@@ -6,8 +6,10 @@ import {
   UpstreamLlmError,
   assertOkLlmResponse,
   clientSafeLlmError,
+  isProductionRuntime,
   resolvePublicAppUrl,
   resolveStoryboardLlmApiKey,
+  resolveStoryboardLlmApiKeySource,
   resolveStoryboardLlmBaseUrl,
   resolveStoryboardLlmModel,
 } from "./llmConfig";
@@ -39,6 +41,41 @@ describe("resolveStoryboardLlmApiKey", () => {
         XAI_API_KEY: "",
       } as NodeJS.ProcessEnv),
       null,
+    );
+    assert.equal(
+      resolveStoryboardLlmApiKeySource({
+        STORYBOARD_LLM_API_KEY: "   ",
+        XAI_API_KEY: "",
+      } as NodeJS.ProcessEnv),
+      null,
+    );
+  });
+
+  it("reports key source name without values", () => {
+    assert.equal(
+      resolveStoryboardLlmApiKeySource({
+        STORYBOARD_LLM_API_KEY: "sk",
+      } as NodeJS.ProcessEnv),
+      "STORYBOARD_LLM_API_KEY",
+    );
+    assert.equal(
+      resolveStoryboardLlmApiKeySource({
+        XAI_API_KEY: "sk",
+      } as NodeJS.ProcessEnv),
+      "XAI_API_KEY",
+    );
+  });
+});
+
+describe("isProductionRuntime", () => {
+  it("treats VERCEL_ENV=production as production", () => {
+    assert.equal(
+      isProductionRuntime({ VERCEL_ENV: "production" } as NodeJS.ProcessEnv),
+      true,
+    );
+    assert.equal(
+      isProductionRuntime({ NODE_ENV: "development" } as NodeJS.ProcessEnv),
+      false,
     );
   });
 });

@@ -74,6 +74,39 @@ function directoryTokenPath(path: string): string {
   return idx <= 0 ? "/" : path.slice(0, idx + 1);
 }
 
+/**
+ * Resolve token_path for Advanced Token Auth.
+ * If BUNNY_TOKEN_AUTH_DIR_PATH is set but does not prefix the media path
+ * (e.g. /hls/ vs /episodes/…), fall back to the media directory — a mismatched
+ * token_path is a common cause of Bunny CDN 403s.
+ */
+export function resolveTokenPathForMedia(
+  mediaPath: string,
+  explicitTokenPath?: string,
+): string {
+  if (explicitTokenPath?.trim()) {
+    return explicitTokenPath.trim();
+  }
+  const normalized = normalizePath(mediaPath);
+  const configured = resolveBunnyTokenAuthDirPath();
+  if (configured) {
+    const dir = configured.endsWith("/") ? configured : `${configured}/`;
+    if (dir === "/" || normalized === dir || normalized.startsWith(dir)) {
+      return configured.endsWith("/") ? configured.slice(0, -1) || "/" : configured;
+    }
+    console.warn(
+      "[bunnySigner] BUNNY_TOKEN_AUTH_DIR_PATH does not cover media path; using media directory",
+      {
+        configuredDir: dir,
+        mediaPathPrefix: normalized.slice(0, 96),
+      },
+    );
+  }
+  return directoryTokenPath(
+    normalized.endsWith(".m3u8") ? normalized : normalized,
+  );
+}
+
 function userIpToBytes(userIp: string): Buffer {
   const family = isIP(userIp);
   if (family === 4) {
@@ -320,12 +353,27 @@ export function signBunnyUrl(options: BunnySignedUrlOptions): string {
   }
 
   const isDirectory = directFile ? false : options.isDirectory !== false;
-  const tokenPath =
-    options.tokenPath ??
-    (directFile
-      ? directoryTokenPath(path)
-      : resolveBunnyTokenAuthDirPath() ??
-        directoryTokenPath(path.endsWith(".m3u8") ? path : path));
+  const tokenPath = resolveTokenPathForMedia(
+    path.endsWith(".m3u8") || directFile ? path : path,
+    options.tokenPath,
+  );
+
+  // Diagnostics only — never log the security key.
+  const quiet =
+    process.env.NODE_ENV === "test" ||
+    process.env.npm_lifecycle_event === "test";
+  if (!quiet) {
+    console.info("[bunnySigner] signed CDN URL", {
+      host,
+      isDirectory,
+      tokenPath,
+      mediaPathPrefix: mediaPath.slice(0, 96),
+      keyConfigured: true,
+      keySource: process.env.BUNNY_TOKEN_AUTH_KEY?.trim()
+        ? "BUNNY_TOKEN_AUTH_KEY"
+        : "BUNNY_TOKEN_KEY",
+    });
+  }
 
   return signBunnyAdvancedUrl({
     url: base,

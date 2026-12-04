@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 type Persona = "hotel_stranger" | "executive_suite" | "forbidden_ex";
 
@@ -37,6 +38,11 @@ export function RoleplayDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestVoice, setRequestVoice] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -119,11 +125,11 @@ export function RoleplayDrawer({
     }
   }
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  return createPortal(
     <aside
-      className="ah-drawer ah-glass fixed inset-y-0 right-0 z-40 flex w-full max-w-[400px] flex-col shadow-[0_0_80px_rgba(0,0,0,0.55)]"
+      className="ah-drawer ah-glass fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col shadow-[0_0_80px_rgba(0,0,0,0.55)]"
       aria-label="Intertwined Roleplay"
     >
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-4">
@@ -226,6 +232,7 @@ export function RoleplayDrawer({
           Turns remaining: {turnsRemaining ?? "—"}
         </p>
       </footer>
-    </aside>
+    </aside>,
+    document.body,
   );
 }

@@ -12,13 +12,48 @@ export const CLIENT_SAFE_LLM_ERROR =
 export const CLIENT_SAFE_ROLEPLAY_LLM_ERROR =
   "Roleplay service temporarily unavailable. Please try again.";
 
-/** Prefer STORYBOARD_LLM_API_KEY, fall back to XAI_API_KEY; trim whitespace. */
+export const CLIENT_SAFE_LLM_KEY_MISSING_ERROR =
+  "Roleplay service temporarily unavailable. Please try again.";
+
+/** True when running on Vercel production or NODE_ENV=production. */
+export function isProductionRuntime(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return (
+    env.VERCEL_ENV === "production" ||
+    env.NODE_ENV === "production"
+  );
+}
+
+/**
+ * Prefer STORYBOARD_LLM_API_KEY, fall back to XAI_API_KEY; trim whitespace.
+ * Logs which source resolved (never the value).
+ */
 export function resolveStoryboardLlmApiKey(
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
-  const raw = env.STORYBOARD_LLM_API_KEY || env.XAI_API_KEY || "";
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  const fromStoryboard = env.STORYBOARD_LLM_API_KEY?.trim() ?? "";
+  const fromXai = env.XAI_API_KEY?.trim() ?? "";
+  if (fromStoryboard.length > 0) {
+    return fromStoryboard;
+  }
+  if (fromXai.length > 0) {
+    return fromXai;
+  }
+  return null;
+}
+
+/** Which env var would supply the LLM key (names only). */
+export function resolveStoryboardLlmApiKeySource(
+  env: NodeJS.ProcessEnv = process.env,
+): "STORYBOARD_LLM_API_KEY" | "XAI_API_KEY" | null {
+  if ((env.STORYBOARD_LLM_API_KEY ?? "").trim()) {
+    return "STORYBOARD_LLM_API_KEY";
+  }
+  if ((env.XAI_API_KEY ?? "").trim()) {
+    return "XAI_API_KEY";
+  }
+  return null;
 }
 
 export function resolveStoryboardLlmBaseUrl(

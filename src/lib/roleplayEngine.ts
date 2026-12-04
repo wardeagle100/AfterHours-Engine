@@ -12,11 +12,15 @@ import {
 } from "./credits";
 import { HARD_BLOCK_PATTERNS } from "./fantasyDirector";
 import {
+  CLIENT_SAFE_LLM_KEY_MISSING_ERROR,
   CLIENT_SAFE_ROLEPLAY_LLM_ERROR,
+  UpstreamLlmError,
   assertOkLlmResponse,
   clientSafeLlmError,
+  isProductionRuntime,
   resolvePublicAppUrl,
   resolveStoryboardLlmApiKey,
+  resolveStoryboardLlmApiKeySource,
   resolveStoryboardLlmBaseUrl,
   resolveStoryboardLlmModel,
 } from "./llmConfig";
@@ -200,10 +204,25 @@ const defaultLlm: RoleplayLlm = async ({
 }) => {
   const baseUrl = resolveStoryboardLlmBaseUrl();
   const apiKey = resolveStoryboardLlmApiKey();
+  const keySource = resolveStoryboardLlmApiKeySource();
   const model = resolveStoryboardLlmModel();
 
-  // Scaffold / offline: deterministic reply when no key (unit tests inject llm).
+  // Never invent LLM replies in production. Local/tests may inject `opts.llm`.
   if (!apiKey) {
+    console.error("[roleplayEngine] LLM API key missing", {
+      checked: ["STORYBOARD_LLM_API_KEY", "XAI_API_KEY"],
+      production: isProductionRuntime(),
+      baseUrl,
+      model,
+    });
+    if (isProductionRuntime()) {
+      throw new UpstreamLlmError(
+        503,
+        CLIENT_SAFE_LLM_KEY_MISSING_ERROR,
+        "missing STORYBOARD_LLM_API_KEY and XAI_API_KEY",
+      );
+    }
+    // Dev/scaffold only — deterministic offline reply for local smoke.
     const asksAi = /\b(are you (an )?ai|are you real|bot|artificial)\b/i.test(
       userMessage,
     );
@@ -212,6 +231,12 @@ const defaultLlm: RoleplayLlm = async ({
     }
     return `(${persona}) I lean closer, rain ticking the glass. Tell me what you want next — I'm listening.`;
   }
+
+  console.info("[roleplayEngine] calling LLM", {
+    keySource,
+    baseUrl,
+    model,
+  });
 
   const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> =
     [{ role: "system", content: personaSystemPrompt(persona) }];
@@ -418,14 +443,20 @@ export async function runRoleplayTurn(
         `roleplay_turn_refund:${turnId}`,
       );
     }
+    const status =
+      err instanceof UpstreamLlmError && err.status >= 400 ? err.status : 502;
     console.error("[roleplayEngine] turn LLM failed; refunded", {
       sessionId: req.sessionId,
       turnId,
+      status,
+      keySource: resolveStoryboardLlmApiKeySource(),
+      // serverDetail may include truncated upstream body — keep server-side only
+      hasServerDetail: err instanceof UpstreamLlmError && Boolean(err.serverDetail),
     });
     return {
       ok: false,
       error: clientSafeLlmError(err, CLIENT_SAFE_ROLEPLAY_LLM_ERROR),
-      status: 502,
+      status: status === 503 ? 503 : 502,
       creditsCharged: 0,
     };
   }
