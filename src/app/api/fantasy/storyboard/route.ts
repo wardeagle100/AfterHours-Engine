@@ -4,6 +4,7 @@ import {
   getScaffoldCreditStore,
   getScaffoldFantasyJobStore,
 } from "@/lib/fantasyStoreSingleton";
+import { ensureScaffoldCredits } from "@/lib/scaffoldMeterSeed";
 
 /** grok-4.7 reasoning + structured JSON needs headroom beyond default limits. */
 export const maxDuration = 60;
@@ -43,8 +44,12 @@ export async function POST(request: Request) {
     );
   }
 
+  const credits = getScaffoldCreditStore();
+  // Isolate-local wallets start empty; seed until Neon credit_wallets are wired.
+  await ensureScaffoldCredits(credits, sessionId);
+
   const result = await startFantasyStoryboard(
-    getScaffoldCreditStore(),
+    credits,
     getScaffoldFantasyJobStore(),
     {
       sessionId,
