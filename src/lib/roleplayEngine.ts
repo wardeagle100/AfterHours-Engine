@@ -41,7 +41,10 @@ export const ROLEPLAY_PERSONAS = [
 export type RoleplayPersona = (typeof ROLEPLAY_PERSONAS)[number];
 
 export const ROLEPLAY_TURN_CREDIT_COST = 1;
-export const ROLEPLAY_VOICE_CREDIT_COST = 1;
+/** Voice notes: Send Voice Note (2 Credits). */
+export const ROLEPLAY_VOICE_CREDIT_COST = 2;
+/** Free Room 412 Phone turns after Elena says the viewer's name in Episode 1. */
+export const ROLEPLAY_FREE_TEASE_TURNS = 3;
 export const ROLEPLAY_MEMORY_WINDOW = 16;
 export const ROLEPLAY_DISTILL_WINDOW = 8;
 
@@ -108,6 +111,8 @@ export type RoleplaySessionState = {
   regulated: boolean;
   ageVerified: boolean;
   geo: GeoContext;
+  /** True once Episode 1 name-say granted the 3-turn tease. */
+  teaseGranted: boolean;
 };
 
 /** Store contract — Postgres implements FOR UPDATE on session + wallet. */
@@ -273,6 +278,12 @@ export type RoleplayTurnRequest = {
   requestVoiceNote?: boolean;
 };
 
+export type RoleplayCliffhanger = {
+  kind: "half_whisper" | "blurred_teaser";
+  line: string;
+  unlockRequired: true;
+};
+
 export type RoleplayTurnResult =
   | {
       ok: true;
@@ -282,12 +293,16 @@ export type RoleplayTurnResult =
       balanceCredits: number | null;
       disclosure: string;
       voiceNoteQueued: boolean;
+      /** Present when free tease is exhausted — open PaywallModal. */
+      cliffhanger: RoleplayCliffhanger | null;
     }
   | {
       ok: false;
       error: string;
       status: number;
       creditsCharged: number;
+      /** True when 402 is the Turn-3 tease lock (not generic paywall). */
+      teaseLocked?: boolean;
     };
 
 /**
@@ -350,6 +365,7 @@ export async function runRoleplayTurn(
       error: "No roleplay turns remaining.",
       status: 402,
       creditsCharged: 0,
+      teaseLocked: session.teaseGranted,
     };
   }
 
@@ -521,6 +537,23 @@ export async function runRoleplayTurn(
     }
   }
 
+  let cliffhanger: RoleplayCliffhanger | null = null;
+  if (session.teaseGranted && session.roleplayTurnsRemaining <= 0) {
+    // Turn 3 cliffhanger — blurred teaser / half-whisper needing unlock.
+    const whisper =
+      Math.abs(assistantId.charCodeAt(0) ?? 0) % 2 === 0
+        ? ({
+            kind: "half_whisper" as const,
+            line: "Her voice drops to a half-whisper — then the line goes soft. Unlock Room 412 to hear the rest.",
+          } as const)
+        : ({
+            kind: "blurred_teaser" as const,
+            line: "A blurred photo lands… then locks. Unlock Room 412 to clear the glass.",
+          } as const);
+    cliffhanger = { ...whisper, unlockRequired: true };
+    assistantText = `${assistantText.trim()}\n\n—\n${whisper.line}`;
+  }
+
   const assistantMessage = await store.insertMessage({
     id: assistantId,
     sessionId: req.sessionId,
@@ -542,6 +575,7 @@ export async function runRoleplayTurn(
     balanceCredits,
     disclosure: AI_DISCLOSURE,
     voiceNoteQueued,
+    cliffhanger,
   };
 }
 
@@ -643,6 +677,10 @@ export function createMemoryRoleplayStore(
   reset(): void;
   getState(sessionId: string): RoleplaySessionState | undefined;
   grantTurns(sessionId: string, n: number): Promise<void>;
+  grantTeaseTurns(
+    sessionId: string,
+    turns: number,
+  ): Promise<{ granted: boolean; turnsRemaining: number }>;
 } {
   const sessions = new Map<string, RoleplaySessionState>();
   const messages = new Map<string, RoleplayMessage>();
@@ -668,6 +706,7 @@ export function createMemoryRoleplayStore(
         regulated: false,
         ageVerified: false,
         geo: { country: "US", region: "CA" },
+        teaseGranted: false,
       };
       sessions.set(sessionId, s);
     }
@@ -683,6 +722,7 @@ export function createMemoryRoleplayStore(
       regulated: seed.regulated ?? false,
       ageVerified: seed.ageVerified ?? false,
       geo: seed.geo ?? { country: "US", region: "CA" },
+      teaseGranted: seed.teaseGranted ?? false,
     });
   }
 
@@ -740,6 +780,21 @@ export function createMemoryRoleplayStore(
         const s = ensure(sessionId);
         s.roleplayTurnsRemaining += n;
         sessions.set(sessionId, s);
+      });
+    },
+    grantTeaseTurns(sessionId, turns) {
+      return serialize(async () => {
+        const s = ensure(sessionId);
+        if (s.teaseGranted) {
+          return {
+            granted: false,
+            turnsRemaining: s.roleplayTurnsRemaining,
+          };
+        }
+        s.teaseGranted = true;
+        s.roleplayTurnsRemaining = turns;
+        sessions.set(sessionId, s);
+        return { granted: true, turnsRemaining: turns };
       });
     },
   };

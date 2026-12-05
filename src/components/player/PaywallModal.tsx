@@ -7,6 +7,8 @@ import { siteConfig } from "@/config/siteConfig";
 /** Gate steps: 403 clickwrap → 403 age verification → 402 payment. */
 export type PaywallReason = "paywall" | "clickwrap" | "age_gate";
 
+export type PaywallVariant = "episode" | "phone_tease";
+
 type PaywallModalProps = {
   open: boolean;
   reason: PaywallReason;
@@ -17,6 +19,8 @@ type PaywallModalProps = {
   onUnlockStub: () => void;
   onAgeVerifiedStub?: () => void;
   sessionId?: string | null;
+  /** Turn-3 Phone cliffhanger uses phone_tease copy. */
+  variant?: PaywallVariant;
 };
 
 /**
@@ -32,10 +36,12 @@ export function PaywallModal({
   onUnlockStub,
   onAgeVerifiedStub,
   sessionId,
+  variant = "episode",
 }: PaywallModalProps) {
   if (!open) return null;
 
   const showClickwrap = reason === "clickwrap" || !ageClickwrap;
+  const isTease = variant === "phone_tease" && reason === "paywall";
 
   return (
     <div
@@ -49,10 +55,12 @@ export function PaywallModal({
           <div>
             <p className="text-[11px] uppercase tracking-[0.18em] text-[rgba(212,160,90,0.75)]">
               {reason === "clickwrap"
-                ? "Step 1 · Clickwrap"
+                ? "Step 1 · Age"
                 : reason === "age_gate"
-                  ? "Step 2 · Age verification"
-                  : "Step 3 · Payment"}
+                  ? "Step 2 · Verification"
+                  : isTease
+                    ? "Room 412 · Locked"
+                    : "Step 3 · Unlock"}
             </p>
             <h2
               id="paywall-title"
@@ -62,14 +70,18 @@ export function PaywallModal({
                 ? "Confirm your age"
                 : reason === "age_gate"
                   ? "Age verification required"
-                  : "Unlock the rest of Episode 1"}
+                  : isTease
+                    ? "Elena locked her phone"
+                    : "Unlock the rest of Episode 1"}
             </h2>
             <p className="mt-1 text-sm text-[rgba(244,240,234,0.5)]">
               {reason === "clickwrap"
                 ? `Explicit scenes require ${siteConfig.compliance.viewerMinimumAge}+ confirmation.`
                 : reason === "age_gate"
                   ? "This jurisdiction requires age verification before explicit unlock."
-                  : "Continue past the R-rated intro with crypto (default) or Fanvue Experiences."}
+                  : isTease
+                    ? "Your three free whispers are spent. Unlock Room 412 access to keep texting — and hear what she almost said."
+                    : "Continue past the R-rated intro with crypto (default) or Fanvue Experiences."}
             </p>
           </div>
           <button
@@ -92,7 +104,7 @@ export function PaywallModal({
             onClick={onAgeVerifiedStub}
             className="w-full rounded-2xl border border-[rgba(212,160,90,0.45)] bg-[rgba(212,160,90,0.1)] px-4 py-3 text-sm text-[#f4e4c4] hover:border-[rgba(212,160,90,0.7)]"
           >
-            Mark age_verified (scaffold)
+            I’ve verified my age
           </button>
         ) : null}
 
@@ -107,7 +119,7 @@ export function PaywallModal({
               onClick={onUnlockStub}
               className="w-full rounded-2xl bg-gradient-to-r from-[#8f2e2e] to-[#c43c3c] px-4 py-3 text-sm font-medium text-white shadow-[0_12px_36px_rgba(196,60,60,0.3)] hover:brightness-110"
             >
-              Grant entitlement (local scaffold)
+              {isTease ? "Unlock Room 412 (local)" : "Grant entitlement (local)"}
             </button>
           </div>
         ) : null}

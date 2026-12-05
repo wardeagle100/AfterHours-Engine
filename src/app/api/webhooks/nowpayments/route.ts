@@ -13,6 +13,9 @@ import {
   getViewerSession,
   updateViewerSession,
 } from "@/lib/viewerSessionStore";
+import { trackFunnelEventServer } from "@/lib/funnelAnalytics";
+import { getPool } from "@/lib/db";
+import { insertFunnelEvent } from "@/lib/pgStores";
 
 /**
  * NOWPayments IPN callback.
@@ -100,16 +103,42 @@ export async function POST(request: Request) {
     }
   }
 
+  const sku = pack?.sku ?? (isEp1 ? ep1Sku : skuFromOrder);
+
   console.info("[nowpayments ipn] paid", {
     payment_id: payload.payment_id,
     order_id: payload.order_id,
     sessionId,
-    sku: pack?.sku ?? (isEp1 ? ep1Sku : skuFromOrder),
+    sku,
     creditsGranted,
     entitlementGranted,
     requiresAgeVerified:
       siteConfig.pricing.episode1.nowpayments.requiresAgeVerified,
   });
+
+  if (entitlementGranted || (creditsGranted != null && creditsGranted > 0)) {
+    const funnel = trackFunnelEventServer("checkout_completed", {
+      sessionKey: sessionId,
+      sku: typeof sku === "string" ? sku : null,
+      rail: "nowpayments",
+      source: "server",
+      meta: {
+        entitlementGranted,
+        creditsGranted: creditsGranted ?? 0,
+      },
+    });
+    const pool = getPool();
+    if (pool) {
+      await insertFunnelEvent(pool, {
+        eventName: funnel.event,
+        sessionKey: funnel.props.sessionKey,
+        sku: funnel.props.sku,
+        rail: funnel.props.rail,
+        source: funnel.props.source,
+        meta: funnel.props.meta as Record<string, unknown> | undefined,
+      });
+    }
+  }
 
   return NextResponse.json({
     ok: true,

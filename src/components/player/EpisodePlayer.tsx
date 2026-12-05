@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type Hls from "hls.js";
 import { PaywallModal, type PaywallReason } from "./PaywallModal";
+import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
+import { inWorldError } from "@/lib/inWorldCopy";
 
 type PlaybackNode = {
   id: string;
@@ -65,9 +67,9 @@ function normalizeGateReason(
 }
 
 /**
- * HLS EpisodePlayer (hls.js 1.7.4) + choice graph + paywall gate.
- * Ambient / splice scheduling uses HTMLAudioElement stubs when WebAudio blocked.
- * Explicit nodes: 403 clickwrap / age verification → 402 payment, seamless.
+ * Cinema EpisodePlayer — native controls hidden; BAR INTRO full-bleed;
+ * Order a drink / Take the key slide up over final ~2s; rain_bar_loop under video.
+ * HLS / Bunny token path preserved via signed hlsUrl from playback API.
  */
 export function EpisodePlayer({
   sessionId,
@@ -78,7 +80,9 @@ export function EpisodePlayer({
 }: EpisodePlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const ambientRef = useRef<HTMLAudioElement | null>(null);
   const firedCues = useRef<Set<string>>(new Set());
+  const teaseGrantedRef = useRef(false);
 
   const [node, setNode] = useState<PlaybackNode | null>(null);
   const [episodeTitle, setEpisodeTitle] = useState("Room 412 — Part 1");
@@ -90,11 +94,15 @@ export function EpisodePlayer({
   });
   const [status, setStatus] = useState<string>("Loading scene…");
   const [error, setError] = useState<string | null>(null);
+  const [showEndChoices, setShowEndChoices] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [paywall, setPaywall] = useState<{
     open: boolean;
     reason: PaywallReason;
     pendingNodeId?: string;
   }>({ open: false, reason: "paywall" });
+
+  const isBarIntro = node?.id === "bar_intro";
 
   function openGate(reason: PaywallReason, pendingNodeId?: string) {
     setPaywall({
@@ -107,12 +115,13 @@ export function EpisodePlayer({
         ? "Confirm age to continue"
         : reason === "age_gate"
           ? "Age verification required"
-          : "Payment required",
+          : "Unlock Room 412",
     );
   }
 
   async function loadNode(nodeId?: string) {
     setError(null);
+    setShowEndChoices(false);
     setStatus("Fetching playback…");
     const qs = new URLSearchParams({
       slug,
@@ -138,7 +147,7 @@ export function EpisodePlayer({
         openGate(reason, data.node?.id ?? nodeId);
         return;
       }
-      setError(data.error ?? "playback_failed");
+      setError(inWorldError(data.error ?? "playback_failed"));
       return;
     }
 
@@ -155,6 +164,7 @@ export function EpisodePlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount / session change
   }, [sessionId, slug]);
 
+  // HLS attach — preserve Bunny token URL from API.
   useEffect(() => {
     const video = videoRef.current;
     const hlsUrl = node?.hlsUrl;
@@ -180,13 +190,16 @@ export function EpisodePlayer({
         hls.attachMedia(video);
         hls.on(HlsCtor.Events.ERROR, (_e, data) => {
           if (data.fatal) {
-            setStatus("HLS unavailable (CDN scaffold) — choices still work");
+            setStatus("Signal soft — choices still work");
+            // Scaffold / missing CDN: still surface end choices.
+            setShowEndChoices(true);
           }
         });
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = sourceUrl;
       } else {
-        setStatus("HLS not supported in this browser");
+        setStatus("This browser can’t play the reel");
+        setShowEndChoices(true);
       }
     }
 
@@ -198,23 +211,110 @@ export function EpisodePlayer({
     };
   }, [node]);
 
+  // Ambient rain_bar_loop (or room tone) under video — never replaces HLS.
+  useEffect(() => {
+    const ambientUrl = node?.ambientUrl;
+    if (!ambientUrl) return;
+
+    const prev = ambientRef.current;
+    if (prev) {
+      prev.pause();
+      prev.src = "";
+      ambientRef.current = null;
+    }
+
+    const audio = new Audio(ambientUrl);
+    audio.loop = true;
+    audio.volume = 0.35;
+    ambientRef.current = audio;
+
+    const tryPlay = () => {
+      void audio.play().catch(() => undefined);
+    };
+    tryPlay();
+
+    return () => {
+      audio.pause();
+      audio.src = "";
+      if (ambientRef.current === audio) ambientRef.current = null;
+    };
+  }, [node?.ambientUrl, node?.id]);
+
+  // Scaffold fallback: if media never reports duration, reveal choices.
+  useEffect(() => {
+    if (!node?.choices?.length) return;
+    const handle = window.setTimeout(() => {
+      const video = videoRef.current;
+      if (!video) {
+        setShowEndChoices(true);
+        return;
+      }
+      if (!Number.isFinite(video.duration) || video.duration === 0) {
+        setShowEndChoices(true);
+      }
+    }, 12_000);
+    return () => window.clearTimeout(handle);
+  }, [node?.id, node?.choices?.length]);
+
+  // Splice cues + end-choice window (~final 2s) + name-say → 3-turn tease.
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !node) return;
 
     const onTime = () => {
       const t = video.currentTime;
+      const dur = video.duration;
+      if (Number.isFinite(dur) && dur > 0 && t >= Math.max(0, dur - 2)) {
+        setShowEndChoices(true);
+      }
+
       for (const cue of node.spliceCues) {
         if (firedCues.current.has(cue.id)) continue;
         if (t >= cue.atSeconds) {
           firedCues.current.add(cue.id);
           void playSplice(cue.prefixUrl, node.nameStemUrl, cue.suffixUrl);
+          // Elena says their name → grant 3 free Phone turns (once).
+          if (!teaseGrantedRef.current) {
+            teaseGrantedRef.current = true;
+            void grantTeaseAfterNameSay();
+          }
         }
       }
     };
+
+    const onEnded = () => {
+      setShowEndChoices(true);
+      setPlaying(false);
+    };
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+
+    async function grantTeaseAfterNameSay() {
+      try {
+        await fetch("/api/roleplay/tease", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId,
+            source: "ep1_name_splice",
+          }),
+        });
+      } catch {
+        /* isolate / network — Phone will still cold-start until retry */
+      }
+    }
+
     video.addEventListener("timeupdate", onTime);
-    return () => video.removeEventListener("timeupdate", onTime);
-  }, [node]);
+    video.addEventListener("ended", onEnded);
+    video.addEventListener("play", onPlay);
+    video.addEventListener("pause", onPause);
+    return () => {
+      video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("ended", onEnded);
+      video.removeEventListener("play", onPlay);
+      video.removeEventListener("pause", onPause);
+    };
+  }, [node, sessionId]);
 
   async function playSplice(
     prefixUrl: string,
@@ -234,6 +334,11 @@ export function EpisodePlayer({
 
   async function choose(choiceId: string) {
     setStatus("Advancing…");
+    trackFunnelEventClient("ep1_choice_clicked", {
+      sessionKey: sessionId,
+      choiceId,
+      meta: { nodeId: node?.id ?? null },
+    });
     const res = await fetch("/api/playback/choice", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -260,7 +365,7 @@ export function EpisodePlayer({
         openGate(reason, data.nextNodeId);
         return;
       }
-      setError(data.error ?? "choice_failed");
+      setError(inWorldError(data.error ?? "choice_failed"));
       return;
     }
 
@@ -294,49 +399,113 @@ export function EpisodePlayer({
     }
   }
 
+  function togglePlay() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      void video.play().catch(() => undefined);
+      void ambientRef.current?.play().catch(() => undefined);
+    } else {
+      video.pause();
+    }
+  }
+
+  const endChoicesVisible =
+    showEndChoices && Boolean(node?.choices?.length);
+
   return (
     <section className="flex flex-1 flex-col gap-3">
-      <div className="space-y-1 pr-2">
-        <p className="text-[10px] uppercase tracking-[0.22em] text-[rgba(212,160,90,0.65)]">
-          Now playing
-        </p>
-        <h2 className="font-[family-name:var(--font-display)] text-2xl leading-tight text-[#f7f2ea]">
-          {episodeTitle}
-        </h2>
-        <p className="text-sm text-[rgba(244,240,234,0.5)]">
-          Hi {displayName}
-          <span className="mx-1.5 text-white/20">·</span>
-          {node?.title ?? status}
-        </p>
-      </div>
+      {!isBarIntro ? (
+        <div className="space-y-1 pr-2">
+          <p className="text-[10px] uppercase tracking-[0.22em] text-[rgba(212,160,90,0.65)]">
+            Now playing
+          </p>
+          <h2 className="font-[family-name:var(--font-display)] text-2xl leading-tight text-[#f7f2ea]">
+            {episodeTitle}
+          </h2>
+          <p className="text-sm text-[rgba(244,240,234,0.5)]">
+            Hi {displayName}
+            <span className="mx-1.5 text-white/20">·</span>
+            {node?.title ?? status}
+          </p>
+        </div>
+      ) : null}
 
-      <div className="ah-video-frame">
+      <div
+        className={`ah-video-frame ${isBarIntro ? "ah-video-frame--cinema" : ""}`}
+      >
         <video
           ref={videoRef}
           className="bg-black"
-          controls
           playsInline
           poster=""
+          // Cinema: hide native scrubber / volume / download menu
+          controls={false}
+          controlsList="nodownload noplaybackrate noremoteplayback"
+          disablePictureInPicture
+          onClick={togglePlay}
         />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent" />
+
+        {/* Soft brand mark for BAR INTRO full-bleed */}
+        {isBarIntro ? (
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/55 via-black/15 to-transparent px-4 pb-16 pt-4">
+            <p className="text-[10px] uppercase tracking-[0.28em] text-[rgba(212,160,90,0.8)]">
+              AfterHours
+            </p>
+            <p className="mt-1 font-[family-name:var(--font-display)] text-2xl text-[#f7f2ea]">
+              {episodeTitle}
+            </p>
+            <p className="mt-0.5 text-xs text-white/45">
+              Hi {displayName} · hotel bar
+            </p>
+          </div>
+        ) : null}
+
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/75 to-transparent" />
+
+        {/* Tap-to-play affordance when paused */}
+        {!playing && !endChoicesVisible ? (
+          <button
+            type="button"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-black/25"
+            onClick={togglePlay}
+            aria-label="Play"
+          >
+            <span className="flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
+              ▶
+            </span>
+          </button>
+        ) : null}
+
+        {/* Order a drink / Take the key — slide up over final ~2s */}
+        {node?.choices?.length ? (
+          <div
+            className={`ah-choice-sheet ${endChoicesVisible ? "ah-choice-sheet--open" : ""}`}
+            aria-hidden={!endChoicesVisible}
+          >
+            <p className="mb-2 text-[10px] uppercase tracking-[0.2em] text-[rgba(212,160,90,0.75)]">
+              Your move
+            </p>
+            <div className="flex flex-col gap-2">
+              {node.choices.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={!endChoicesVisible}
+                  onClick={() => void choose(c.id)}
+                  className="rounded-2xl border border-white/15 bg-black/55 px-4 py-3.5 text-left text-sm font-medium text-[#f4f0ea] backdrop-blur-md transition hover:border-[rgba(212,160,90,0.45)] hover:bg-black/70"
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {error ? <p className="text-sm text-rose-300">{error}</p> : null}
 
-      {node?.choices?.length ? (
-        <div className="flex flex-col gap-2">
-          {node.choices.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => void choose(c.id)}
-              className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3.5 text-left text-sm font-medium text-[#f4f0ea] backdrop-blur-md transition hover:border-[rgba(212,160,90,0.45)] hover:bg-white/10"
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-      ) : node ? (
+      {!isBarIntro && node && !node.choices?.length ? (
         <p className="text-sm text-[rgba(244,240,234,0.4)]">
           End of seeded Episode 1 graph for this branch.
         </p>
