@@ -127,5 +127,49 @@ HARD COMPLIANCE RULES:
     },
   });
 
-  return JSON.parse(content) as StoryboardDecision;
+  let parsed: StoryboardDecision;
+  try {
+    // Strip optional markdown fences if a provider wraps JSON.
+    const cleaned = content
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+    parsed = JSON.parse(cleaned) as StoryboardDecision;
+  } catch (err) {
+    const name = err instanceof Error ? err.name : "Error";
+    console.error("[fantasyDirector] storyboard JSON parse failed", {
+      errorName: name,
+      contentLength: content.length,
+    });
+    throw new UpstreamLlmError(
+      502,
+      CLIENT_SAFE_LLM_ERROR,
+      `storyboard_json_parse:${name}`,
+      "invalid_json",
+    );
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    throw new UpstreamLlmError(
+      502,
+      CLIENT_SAFE_LLM_ERROR,
+      "storyboard_json_not_object",
+      "invalid_json",
+    );
+  }
+
+  if (parsed.allowed && !Array.isArray(parsed.scenes)) {
+    throw new UpstreamLlmError(
+      502,
+      CLIENT_SAFE_LLM_ERROR,
+      "storyboard_missing_scenes",
+      "invalid_json",
+    );
+  }
+
+  if (!Array.isArray(parsed.scenes)) {
+    parsed.scenes = [];
+  }
+
+  return parsed;
 }

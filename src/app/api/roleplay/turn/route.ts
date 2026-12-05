@@ -4,6 +4,10 @@ import {
   getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
 import {
+  ensureScaffoldCredits,
+  ensureScaffoldRoleplayMeters,
+} from "@/lib/scaffoldMeterSeed";
+import {
   isRoleplayPersona,
   runRoleplayTurn,
   type RoleplayPersona,
@@ -54,14 +58,12 @@ export async function POST(request: Request) {
   }
 
   const store = getScaffoldRoleplayStore();
-  // Ensure scaffold session exists with turns for local smoke (Postgres replaces this).
-  const locked = await store.lockSession(sessionId);
-  if (locked.roleplayTurnsRemaining <= 0 && !locked.activePersona) {
-    locked.roleplayTurnsRemaining = 0;
-    await store.saveSession(locked);
-  }
+  const credits = getScaffoldCreditStore();
+  // Process-local Maps are isolate-scoped; seed here until Neon stores replace scaffold.
+  await ensureScaffoldRoleplayMeters(store, sessionId);
+  await ensureScaffoldCredits(credits, sessionId);
 
-  const result = await runRoleplayTurn(store, getScaffoldCreditStore(), {
+  const result = await runRoleplayTurn(store, credits, {
     sessionId,
     message,
     persona,

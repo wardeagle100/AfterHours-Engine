@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getScaffoldRoleplayStore } from "@/lib/fantasyStoreSingleton";
+import { ensureScaffoldRoleplayMeters } from "@/lib/scaffoldMeterSeed";
 import {
   AI_DISCLOSURE,
   isRoleplayPersona,
@@ -50,8 +51,10 @@ export async function POST(request: Request) {
   }
 
   try {
+    const store = getScaffoldRoleplayStore();
+    await ensureScaffoldRoleplayMeters(store, sessionId);
     const session = await setRoleplayPersona(
-      getScaffoldRoleplayStore(),
+      store,
       sessionId,
       personaRaw as RoleplayPersona,
     );
