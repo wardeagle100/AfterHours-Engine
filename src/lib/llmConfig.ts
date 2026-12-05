@@ -147,21 +147,53 @@ export function resolveStoryboardLlmReasoningEffort(
  * Prefer NEXT_PUBLIC_APP_URL, then APP_URL, then NEXT_PUBLIC_SITE_URL.
  * Never use temporary tunnels as the product URL.
  */
+function normalizeAbsoluteHttpUrl(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  let value = raw.trim().replace(/\/$/, "");
+  if (!value) return null;
+  if (!/^https?:\/\//i.test(value)) {
+    value = `https://${value}`;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (!url.hostname) return null;
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return null;
+  }
+}
+
 export function resolvePublicAppUrl(
   env: NodeJS.ProcessEnv = process.env,
   fallback = "http://localhost:3000",
 ): string {
-  const vercel =
-    env.VERCEL_URL && !/^https?:\/\//i.test(env.VERCEL_URL)
-      ? `https://${env.VERCEL_URL}`
-      : env.VERCEL_URL;
-  const raw =
-    env.NEXT_PUBLIC_APP_URL ||
-    env.APP_URL ||
-    env.NEXT_PUBLIC_SITE_URL ||
-    vercel ||
-    fallback;
-  return raw.trim().replace(/\/$/, "") || fallback;
+  const candidates = [
+    env.NEXT_PUBLIC_APP_URL,
+    env.APP_URL,
+    env.NEXT_PUBLIC_SITE_URL,
+    env.VERCEL_URL,
+    env.VERCEL_PROJECT_PRODUCTION_URL,
+  ];
+  for (const candidate of candidates) {
+    const normalized = normalizeAbsoluteHttpUrl(candidate);
+    if (normalized) return normalized;
+  }
+  return fallback;
+}
+
+/** Prefer an absolute origin from the incoming request when env URLs are invalid. */
+export function resolveRequestOrigin(request: Request): string | null {
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const host = (forwardedHost || request.headers.get("host") || "").split(",")[0]?.trim();
+  if (!host) return null;
+  const proto = (
+    request.headers.get("x-forwarded-proto") ||
+    (host.includes("localhost") ? "http" : "https")
+  )
+    .split(",")[0]
+    ?.trim();
+  return normalizeAbsoluteHttpUrl(`${proto}://${host}`);
 }
 
 export class UpstreamLlmError extends Error {

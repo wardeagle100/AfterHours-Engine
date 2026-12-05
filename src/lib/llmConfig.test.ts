@@ -22,6 +22,18 @@ import {
   extractChatCompletionContent,
 } from "./llmConfig";
 
+describe("resolvePublicAppUrl", () => {
+  it("skips invalid env URLs and accepts host-only VERCEL_URL", () => {
+    assert.equal(
+      resolvePublicAppUrl({
+        NEXT_PUBLIC_APP_URL: "not a url",
+        VERCEL_URL: "my-app.vercel.app",
+      } as NodeJS.ProcessEnv),
+      "https://my-app.vercel.app",
+    );
+  });
+});
+
 describe("extractChatCompletionContent", () => {
   it("accepts string, parts array, and object payloads", () => {
     assert.equal(extractChatCompletionContent("  hi  "), "hi");
