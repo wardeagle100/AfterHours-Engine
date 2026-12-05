@@ -277,6 +277,11 @@ export async function startFantasyStoryboard(
       keySource: resolveStoryboardLlmApiKeySource(),
       errorName: err instanceof Error ? err.name : "unknown",
       errorType: err instanceof UpstreamLlmError ? err.errorType ?? null : null,
+      // Short non-secret hint only (never upstream bodies / keys).
+      errorHint:
+        err instanceof Error
+          ? err.message.replace(/xai-[^\s"']+/gi, "[redacted]").slice(0, 160)
+          : null,
     });
     return {
       ok: false,

@@ -19,7 +19,23 @@ import {
   resolveStoryboardLlmModel,
   resolveStoryboardLlmReasoningEffort,
   sanitizeLlmApiKey,
+  extractChatCompletionContent,
 } from "./llmConfig";
+
+describe("extractChatCompletionContent", () => {
+  it("accepts string, parts array, and object payloads", () => {
+    assert.equal(extractChatCompletionContent("  hi  "), "hi");
+    assert.equal(
+      extractChatCompletionContent([{ type: "text", text: "ab" }, { text: "c" }]),
+      "abc",
+    );
+    assert.equal(
+      extractChatCompletionContent({ allowed: true, scenes: [] }),
+      JSON.stringify({ allowed: true, scenes: [] }),
+    );
+    assert.equal(extractChatCompletionContent(null), "");
+  });
+});
 
 describe("sanitizeLlmApiKey", () => {
   it("strips BOM, wrapping quotes, and Bearer prefix", () => {

@@ -151,10 +151,15 @@ export function resolvePublicAppUrl(
   env: NodeJS.ProcessEnv = process.env,
   fallback = "http://localhost:3000",
 ): string {
+  const vercel =
+    env.VERCEL_URL && !/^https?:\/\//i.test(env.VERCEL_URL)
+      ? `https://${env.VERCEL_URL}`
+      : env.VERCEL_URL;
   const raw =
     env.NEXT_PUBLIC_APP_URL ||
     env.APP_URL ||
     env.NEXT_PUBLIC_SITE_URL ||
+    vercel ||
     fallback;
   return raw.trim().replace(/\/$/, "") || fallback;
 }
@@ -260,6 +265,42 @@ export type ChatCompletionMessage = {
   content: string;
 };
 
+/** Normalize OpenAI-compatible message.content (string | parts | object). */
+export function extractChatCompletionContent(raw: unknown): string {
+  if (typeof raw === "string") {
+    return raw.trim();
+  }
+  if (Array.isArray(raw)) {
+    return raw
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object") {
+          const record = part as { text?: unknown; content?: unknown };
+          if (typeof record.text === "string") return record.text;
+          if (typeof record.content === "string") return record.content;
+        }
+        return "";
+      })
+      .join("")
+      .trim();
+  }
+  if (raw && typeof raw === "object") {
+    // Some gateways already decode json_schema into an object.
+    try {
+      return JSON.stringify(raw);
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
+function contentTypeOf(raw: unknown): string {
+  if (raw === null) return "null";
+  if (Array.isArray(raw)) return "array";
+  return typeof raw;
+}
+
 export type ChatCompletionRequest = {
   messages: ChatCompletionMessage[];
   temperature?: number;
@@ -352,14 +393,17 @@ export async function postStoryboardChatCompletion(
     }
     await assertOkLlmResponse(res, req.clientMessage, req.logLabel);
     const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: { content?: unknown } }>;
     };
-    const content = data.choices?.[0]?.message?.content?.trim();
+    const content = extractChatCompletionContent(
+      data.choices?.[0]?.message?.content,
+    );
     if (!content) {
       console.error(`[${req.logLabel}] empty LLM content`, {
         status: res.status,
         keySource,
         model,
+        contentType: contentTypeOf(data.choices?.[0]?.message?.content),
       });
       throw new UpstreamLlmError(
         502,
