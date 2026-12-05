@@ -70,7 +70,8 @@ export function createViewerSession(opts?: {
     currentNodeId: opts?.entryNodeId ?? "bar_intro",
     flags: {},
     creditBalance: 10,
-    roleplayTurnsRemaining: 5,
+    /** Cold-start 0 — 3 free turns grant after Elena says their name in Ep1. */
+    roleplayTurnsRemaining: 0,
     activePersona: null,
     referredByCode: opts?.referredByCode?.trim() || null,
     utmSource: opts?.utmSource?.trim() || null,

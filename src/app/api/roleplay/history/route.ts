@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getScaffoldRoleplayStore } from "@/lib/fantasyStoreSingleton";
+import {
+  getRoleplayStore,
+  getScaffoldRoleplayStore,
+} from "@/lib/fantasyStoreSingleton";
 import {
   getRoleplayHistory,
   isRoleplayPersona,
@@ -35,11 +38,23 @@ export async function GET(request: Request) {
   const limitRaw = url.searchParams.get("limit");
   const limit = limitRaw ? Number(limitRaw) : 50;
 
-  const { session, messages, disclosure } = await getRoleplayHistory(
-    getScaffoldRoleplayStore(),
-    sessionId,
-    { persona, limit: Number.isFinite(limit) ? limit : 50 },
-  );
+  let store = getRoleplayStore();
+  let history;
+  try {
+    history = await getRoleplayHistory(store, sessionId, {
+      persona,
+      limit: Number.isFinite(limit) ? limit : 50,
+    });
+  } catch (err) {
+    console.error("[roleplay/history] neon failed; scaffold fallback", err);
+    store = getScaffoldRoleplayStore();
+    history = await getRoleplayHistory(store, sessionId, {
+      persona,
+      limit: Number.isFinite(limit) ? limit : 50,
+    });
+  }
+
+  const { session, messages, disclosure } = history;
 
   return NextResponse.json({
     ok: true,
@@ -49,6 +64,7 @@ export async function GET(request: Request) {
       activePersona: session.activePersona,
       memorySummary: session.memorySummary,
       roleplayTurnsRemaining: session.roleplayTurnsRemaining,
+      teaseGranted: session.teaseGranted,
     },
     messages: messages.map((m) => ({
       id: m.id,
