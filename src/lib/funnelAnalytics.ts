@@ -23,6 +23,17 @@ export type FunnelEventProps = {
   meta?: Record<string, string | number | boolean | null>;
 };
 
+/**
+ * Events only trusted from verified server paths (payment webhooks).
+ * The public client beacon must reject these so funnel counts and any
+ * future Conversions API feed cannot be spoofed.
+ */
+export const SERVER_ONLY_FUNNEL_EVENTS = ["checkout_completed"] as const;
+
+export function isServerOnlyFunnelEvent(value: string): boolean {
+  return (SERVER_ONLY_FUNNEL_EVENTS as readonly string[]).includes(value);
+}
+
 export function isFunnelEventName(value: string): value is FunnelEventName {
   return (FUNNEL_EVENTS as readonly string[]).includes(value);
 }
@@ -73,6 +84,7 @@ export function trackFunnelEventClient(
   props: FunnelEventProps = {},
 ): void {
   if (typeof window === "undefined") return;
+  if (isServerOnlyFunnelEvent(event)) return;
 
   const payload: FunnelEventPayload = {
     event,

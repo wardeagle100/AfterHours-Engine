@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   isFunnelEventName,
+  isServerOnlyFunnelEvent,
   trackFunnelEventServer,
   type FunnelEventName,
   type FunnelEventProps,
@@ -35,9 +36,16 @@ export async function POST(request: Request) {
     );
   }
 
+  if (isServerOnlyFunnelEvent(event)) {
+    return NextResponse.json(
+      { ok: false, error: "server_only_event" },
+      { status: 403 },
+    );
+  }
+
   const props: FunnelEventProps = {
     ...(body.props ?? {}),
-    source: body.props?.source ?? "client",
+    source: "client",
   };
 
   const payload = trackFunnelEventServer(event as FunnelEventName, props);
