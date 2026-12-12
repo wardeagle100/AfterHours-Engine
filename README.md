@@ -7,7 +7,7 @@ This is a **new** engine repo. It is separate from `wardeagle100/AfterHours` (re
 ## Stack
 
 - Next.js App Router + TypeScript
-- Postgres (`migrations/001_init.sql`, `002_compliance_and_fanvue_patch.sql`, `003_seed_room412_ep1.sql`, `004_custom_fantasy_director.sql`, `005_intertwined_roleplay.sql`)
+- Postgres (`migrations/001`→`007`; `007` = tease meters + funnel_events)
 - Bunny CDN Advanced Token Auth (path-based HLS directory tokens)
 - Fanvue Experiences + OAuth 2.0 Creator Payments (no Checkout Links)
 - NOWPayments IPN
@@ -67,9 +67,12 @@ npm run dev
 | `src/app/api/roleplay/turn\|history\|persona` | Intertwined Roleplay API |
 | `src/app/api/playback/session\|episode\|choice` | Anonymous session + signed HLS graph + choice advance |
 | `src/app/api/fantasy/[jobId]/status` | Fantasy job polling for drawers |
-| `src/components/player/EpisodePlayer.tsx` | hls.js 1.7.4 player + splice cue hooks + choices |
-| `src/components/player/PaywallModal.tsx` | Clickwrap / age-gate / entitlement unlock |
-| `src/components/roleplay/RoleplayDrawer.tsx` | Three personas + turn UI |
+| `src/components/player/EpisodePlayer.tsx` | Cinema HLS player (no native controls) + end-choice sheet + rain loop |
+| `src/components/player/PaywallModal.tsx` | Clickwrap / age-gate / entitlement + Phone tease unlock |
+| `src/components/roleplay/RoleplayDrawer.tsx` | Room 412 Phone + 3-turn tease cliffhanger + voice note affordance |
+| `src/lib/funnelAnalytics.ts` | `name_preview_played` / `ep1_choice_clicked` / `turn_3_paywall_hit` / `checkout_completed` |
+| `src/app/api/roleplay/tease` | Grant 3 free turns after Episode 1 name-say |
+| `migrations/007_tease_and_funnel.sql` | tease_granted + funnel_events (no PII) |
 | `src/components/fantasy/FantasyDirectorDrawer.tsx` | Storyboard + from-roleplay + status poll |
 | `src/app/api/webhooks/runpod` | HMAC `sig` callback; storyboard/animate/voice_note; refund on GPU fail |
 | `workers/runpod_fantasy/handler.py` | FLUX schnell + Qwen3-TTS + Wan animate + Bunny HLS |

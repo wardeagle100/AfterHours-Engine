@@ -3,36 +3,34 @@
  *
  * Production App Router isolates do not share process-local Maps, so
  * `/api/playback/session` seeding is invisible to `/api/roleplay/*` and
- * `/api/fantasy/*`. Until Postgres CreditStore / RoleplayStore is wired,
- * seed turns + credits on the request isolate that needs them.
+ * `/api/fantasy/*`. Until Neon stores are always warm, seed credits on the
+ * request isolate that needs them.
  *
- * Prefer durable Neon wallets when available; this helper is the temporary
- * bridge so external smoke can reach the LLM path.
+ * 3-turn tease: do NOT auto-refill roleplayTurnsRemaining when it hits 0 —
+ * that would brick the Turn-3 paywall. Turns come from name-say grant only.
  */
 
 import { grantCredits, type CreditStore } from "./credits";
 import type { RoleplayStore } from "./roleplayEngine";
 
-const DEFAULT_TURNS = 5;
 const DEFAULT_CREDITS = 25;
 
+/**
+ * Ensure age gate is clear for smoke when not regulated; never refill turns.
+ */
 export async function ensureScaffoldRoleplayMeters(
   store: RoleplayStore,
   sessionId: string,
-  opts?: { turns?: number; ageVerified?: boolean },
+  opts?: { ageVerified?: boolean },
 ): Promise<void> {
   const locked = await store.lockSession(sessionId);
   let dirty = false;
-  const turns = opts?.turns ?? DEFAULT_TURNS;
-  if (locked.roleplayTurnsRemaining <= 0) {
-    locked.roleplayTurnsRemaining = turns;
-    dirty = true;
-  }
   // Middleware may stamp regulated geo on other routes; keep age gate clear for smoke.
   if (opts?.ageVerified !== false && !locked.ageVerified) {
     locked.ageVerified = true;
     dirty = true;
   }
+  // Cold-start: leave roleplayTurnsRemaining at 0 until Episode 1 name-say grants tease.
   if (dirty) {
     await store.saveSession(locked);
   }

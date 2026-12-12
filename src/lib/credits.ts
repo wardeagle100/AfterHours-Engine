@@ -8,7 +8,7 @@ export const CREDIT_COSTS = {
   storyboard: 2,
   animate: 8,
   roleplayTurn: 1,
-  roleplayVoice: 1,
+  roleplayVoice: 2,
 } as const;
 
 export type CreditReason =

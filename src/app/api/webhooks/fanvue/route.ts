@@ -9,6 +9,9 @@ import {
 } from "@/lib/fanvueFulfillment";
 import { grantCredits } from "@/lib/credits";
 import { getScaffoldCreditStore } from "@/lib/fantasyStoreSingleton";
+import { trackFunnelEventServer } from "@/lib/funnelAnalytics";
+import { getPool } from "@/lib/db";
+import { insertFunnelEvent } from "@/lib/pgStores";
 
 /**
  * Fanvue webhook endpoint (Experiences + creator payments; no Checkout Links).
@@ -96,6 +99,33 @@ export async function POST(request: Request) {
     intent,
     creditsGranted,
   });
+
+  if (intent.action === "grant" || intent.action === "grant_credits") {
+    const sessionKey = intent.clientReferenceId;
+    if (sessionKey) {
+      const funnel = trackFunnelEventServer("checkout_completed", {
+        sessionKey,
+        sku: intent.productSku,
+        rail: "fanvue",
+        source: "server",
+        meta: {
+          creditsGranted: creditsGranted ?? 0,
+          action: intent.action,
+        },
+      });
+      const pool = getPool();
+      if (pool) {
+        await insertFunnelEvent(pool, {
+          eventName: funnel.event,
+          sessionKey: funnel.props.sessionKey,
+          sku: funnel.props.sku,
+          rail: funnel.props.rail,
+          source: funnel.props.source,
+          meta: funnel.props.meta as Record<string, unknown> | undefined,
+        });
+      }
+    }
+  }
 
   return NextResponse.json({
     ok: true,

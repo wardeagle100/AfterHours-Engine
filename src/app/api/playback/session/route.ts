@@ -89,7 +89,9 @@ export async function POST(request: Request) {
 
   const rp = getScaffoldRoleplayStore();
   const locked = await rp.lockSession(session.sessionId);
-  locked.roleplayTurnsRemaining = session.roleplayTurnsRemaining;
+  // Cold-start 0 turns — tease grant lands after Episode 1 name-say.
+  locked.roleplayTurnsRemaining = 0;
+  locked.teaseGranted = false;
   locked.regulated = session.regulated;
   locked.ageVerified = session.ageVerified;
   locked.geo = {

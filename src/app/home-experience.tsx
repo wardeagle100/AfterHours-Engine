@@ -11,6 +11,8 @@ import {
   captureAttributionInBrowser,
   readStoredAttribution,
 } from "@/lib/attribution";
+import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
+import { inWorldError } from "@/lib/inWorldCopy";
 
 type BootSession = {
   sessionId: string;
@@ -85,7 +87,13 @@ export function HomeExperience() {
     return () => window.clearTimeout(handle);
   }, [nameInput]);
 
-  async function playPreview(url: string) {
+  async function playPreview(url: string, phoneticKey?: string) {
+    trackFunnelEventClient("name_preview_played", {
+      sessionKey: session?.sessionId ?? null,
+      meta: {
+        phoneticKey: phoneticKey ?? "unknown",
+      },
+    });
     try {
       const audio = new Audio(url);
       audio.volume = 0.9;
@@ -128,7 +136,7 @@ export function HomeExperience() {
         };
       };
       if (!data.ok || !data.session) {
-        setBootError(data.error ?? "session_failed");
+        setBootError(inWorldError(data.error ?? "session_failed"));
         return;
       }
       const boot: BootSession = {
@@ -157,7 +165,7 @@ export function HomeExperience() {
     });
     const data = (await res.json()) as { ok: boolean; error?: string };
     if (!data.ok) {
-      setContactStatus(data.error ?? "contact_failed");
+      setContactStatus(inWorldError(data.error ?? "contact_failed"));
       return;
     }
     setContactStatus("Saved — Episode 2 Tuesday drop opt-in recorded.");
@@ -249,7 +257,7 @@ export function HomeExperience() {
                       }
                       onClick={() => {
                         setSelectedPhonetic(v.phoneticKey);
-                        void playPreview(v.previewUrl);
+                        void playPreview(v.previewUrl, v.phoneticKey);
                       }}
                     >
                       {v.label}

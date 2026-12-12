@@ -129,11 +129,12 @@ export const siteConfig = {
       runpodWebhookSigQuery: "sig" as const,
     },
   },
-  /** Intertwined Roleplay (backend). EpisodePlayer UI deferred to PR #4. */
+  /** Intertwined Roleplay — Room 412 Phone. */
   roleplay: {
     personas: ["hotel_stranger", "executive_suite", "forbidden_ex"] as const,
     turnCredits: 1,
-    voiceNoteCredits: 1,
+    voiceNoteCredits: 2,
+    freeTeaseTurns: 3,
     distillMessageWindow: 8,
     fromRoleplayStoryboardCredits: 2,
   },

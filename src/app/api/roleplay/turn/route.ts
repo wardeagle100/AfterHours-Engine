@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import {
+  getCreditStore,
+  getRoleplayStore,
   getScaffoldCreditStore,
   getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
@@ -20,6 +22,7 @@ export const maxDuration = 60;
  * POST /api/roleplay/turn
  * Compliance pre-screen → 422; regulated age-gate → 403;
  * FOR UPDATE turn meter + credit hold; optional RunPod voice_note (HMAC).
+ * Turn-3 tease exhaustion returns cliffhanger for PaywallModal.
  */
 export async function POST(request: Request) {
   let body: {
@@ -57,11 +60,19 @@ export async function POST(request: Request) {
     persona = body.persona;
   }
 
-  const store = getScaffoldRoleplayStore();
-  const credits = getScaffoldCreditStore();
-  // Process-local Maps are isolate-scoped; seed here until Neon stores replace scaffold.
-  await ensureScaffoldRoleplayMeters(store, sessionId);
-  await ensureScaffoldCredits(credits, sessionId);
+  // Prefer Neon when DATABASE_URL is set; soft-fallback to scaffold memory.
+  let store = getRoleplayStore();
+  let credits = getCreditStore();
+  try {
+    await ensureScaffoldRoleplayMeters(store, sessionId);
+    await ensureScaffoldCredits(credits, sessionId);
+  } catch (err) {
+    console.error("[roleplay/turn] neon seed failed; scaffold fallback", err);
+    store = getScaffoldRoleplayStore();
+    credits = getScaffoldCreditStore();
+    await ensureScaffoldRoleplayMeters(store, sessionId);
+    await ensureScaffoldCredits(credits, sessionId);
+  }
 
   const result = await runRoleplayTurn(store, credits, {
     sessionId,
@@ -76,6 +87,8 @@ export async function POST(request: Request) {
         ok: false,
         error: result.error,
         creditsCharged: result.creditsCharged,
+        teaseLocked: result.teaseLocked ?? false,
+        requires: result.teaseLocked ? "paywall" : undefined,
       },
       { status: result.status },
     );
@@ -101,5 +114,6 @@ export async function POST(request: Request) {
     balanceCredits: result.balanceCredits,
     disclosure: result.disclosure,
     voiceNoteQueued: result.voiceNoteQueued,
+    cliffhanger: result.cliffhanger,
   });
 }
