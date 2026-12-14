@@ -5,6 +5,7 @@ import type Hls from "hls.js";
 import { PaywallModal, type PaywallReason } from "./PaywallModal";
 import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
 import { inWorldError } from "@/lib/inWorldCopy";
+import { confirmAge, type AgeConfirmResult } from "@/lib/ageClient";
 
 type PlaybackNode = {
   id: string;
@@ -390,15 +391,20 @@ export function EpisodePlayer({
     return data;
   }
 
-  async function verifyAge() {
-    const res = await fetch("/api/playback/age-verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId }),
-    });
-    if (res.ok) {
-      setSession((s) => ({ ...s, ageVerified: true }));
-    }
+  /**
+   * Server-side 18+ clickwrap, then resume the blocked action (the node the
+   * viewer was trying to enter) without a second click.
+   */
+  async function handleAgeConfirm(): Promise<AgeConfirmResult> {
+    const result = await confirmAge(sessionId);
+    if (!result.ok) return result;
+    setSession((s) => ({
+      ...s,
+      ageClickwrap: true,
+      ageVerified: result.ageVerified,
+    }));
+    await loadNode(paywall.pendingNodeId);
+    return result;
   }
 
   /** Clear current gate then reload — next 403/402 opens in-place. */
@@ -546,24 +552,16 @@ export function EpisodePlayer({
         onClose={() => setPaywall((p) => ({ ...p, open: false }))}
         ageClickwrap={session.ageClickwrap}
         ageVerified={session.ageVerified}
-        onAgeClickwrap={() => {
-          void clearGateAndRetry({ ageClickwrap: true });
-        }}
+        onAgeClickwrap={handleAgeConfirm}
         onUnlockStub={() => {
           void (async () => {
             await patchSession({ ageClickwrap: true, hasEntitlement: true });
-            await verifyAge();
+            await confirmAge(sessionId);
             await clearGateAndRetry({});
           })();
         }}
         onTwoFansUnlocked={() => {
           void clearGateAndRetry({});
-        }}
-        onAgeVerifiedStub={() => {
-          void (async () => {
-            await verifyAge();
-            await clearGateAndRetry({});
-          })();
         }}
       />
     </section>

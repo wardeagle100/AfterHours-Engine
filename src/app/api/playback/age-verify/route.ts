@@ -4,77 +4,103 @@ import {
   getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
 import {
-  getViewerSession,
-  updateViewerSession,
-} from "@/lib/viewerSessionStore";
+  AGE_PROVIDER_CLICKWRAP,
+  requireThirdPartyIdv,
+} from "@/lib/ageVerification";
+import { trustedGeoFromHeaders } from "@/lib/requestGeo";
+import { resolveViewerSession } from "@/lib/viewerSessionResolve";
+import { updateViewerSession } from "@/lib/viewerSessionStore";
 
 /**
- * POST /api/playback/age-verify { sessionId }
- * Server-set age_verified after the 18+ clickwrap. The client can no longer
- * write `ageVerified` through PATCH /api/playback/session or session create.
- * Stores only the flag + provider label (no PII). Until a real provider
- * (e.g. Fanvue) calls this path, the provider is `manual_stub`.
+ * POST /api/playback/age-verify { sessionId, attested: true }
+ * The 18+ self-attestation clickwrap, recorded server-side. The call itself is
+ * the attestation (explicit `attested: true`), so it works for every visitor
+ * regardless of geo or which serverless instance holds the session. Stores only
+ * age_verified + age_verification_provider='clickwrap' (no PII), on the viewer
+ * session and the roleplay/Neon store. With REQUIRE_THIRD_PARTY_IDV=true the
+ * clickwrap does not satisfy regulated sessions (they stay unverified).
  */
 export async function POST(request: Request) {
-  let body: { sessionId?: string };
+  let body: { sessionId?: string; attested?: boolean };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json(
-      { ok: false, error: "invalid_json" },
-      { status: 400 },
-    );
-  }
-  const sessionId = body.sessionId?.trim();
-  if (!sessionId) {
-    return NextResponse.json(
-      { ok: false, error: "missing_sessionId" },
-      { status: 400 },
-    );
+    return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 });
   }
 
-  const existing = getViewerSession(sessionId);
-  if (!existing) {
-    return NextResponse.json(
-      { ok: false, error: "session_not_found" },
-      { status: 404 },
-    );
+  const sessionId = body.sessionId?.trim();
+  if (!sessionId) {
+    return NextResponse.json({ ok: false, error: "missing_sessionId" }, { status: 400 });
   }
-  if (!existing.ageClickwrap) {
+  if (body.attested !== true) {
     return NextResponse.json(
       { ok: false, error: "age_clickwrap_required" },
       { status: 403 },
     );
   }
 
-  const session = updateViewerSession(sessionId, {
-    ageVerified: true,
-    flags: {
-      ...existing.flags,
-      age_verification_provider: "manual_stub",
-    },
-  });
-  if (!session) {
-    return NextResponse.json(
-      { ok: false, error: "session_not_found" },
-      { status: 404 },
-    );
+  const existing = await resolveViewerSession(sessionId, request.headers);
+  if (!existing) {
+    return NextResponse.json({ ok: false, error: "session_not_found" }, { status: 404 });
   }
 
-  for (const rp of new Set([getScaffoldRoleplayStore(), getRoleplayStore()])) {
-    try {
+  const geo = trustedGeoFromHeaders(request.headers);
+  const regulated = Boolean(existing.regulated || geo.regulated);
+  const thirdPartyOnly = regulated && requireThirdPartyIdv();
+  const verified = !thirdPartyOnly;
+
+  // Durable write first: never report success if Neon did not take it.
+  const stores = new Set([getScaffoldRoleplayStore(), getRoleplayStore()]);
+  try {
+    for (const rp of stores) {
       const locked = await rp.lockSession(sessionId);
-      locked.ageVerified = true;
-      locked.ageVerificationProvider = "manual_stub";
+      if (regulated) {
+        locked.regulated = true;
+        if (geo.regulated) locked.geo = { country: geo.country, region: geo.region };
+      }
+      if (verified) {
+        locked.ageVerified = true;
+        locked.ageVerificationProvider = AGE_PROVIDER_CLICKWRAP;
+      }
       await rp.saveSession(locked);
-    } catch (err) {
-      console.error("[age-verify] store update failed", err);
     }
+  } catch (err) {
+    console.error("[age-verify] persist failed", err);
+    return NextResponse.json({ ok: false, error: "persist_failed" }, { status: 503 });
+  }
+
+  const session = updateViewerSession(sessionId, {
+    ageClickwrap: true,
+    regulated,
+    ...(verified
+      ? {
+          ageVerified: true,
+          flags: {
+            ...existing.flags,
+            age_verification_provider: AGE_PROVIDER_CLICKWRAP,
+          },
+        }
+      : {}),
+  });
+  if (!session) {
+    return NextResponse.json({ ok: false, error: "session_not_found" }, { status: 404 });
+  }
+
+  if (thirdPartyOnly) {
+    return NextResponse.json({
+      ok: true,
+      ageClickwrap: true,
+      ageVerified: false,
+      requiresThirdParty: true,
+      message:
+        "Your jurisdiction requires third-party age verification. Self-confirmation is not enough here.",
+    });
   }
 
   return NextResponse.json({
     ok: true,
+    ageClickwrap: true,
     ageVerified: true,
-    provider: "manual_stub",
+    provider: AGE_PROVIDER_CLICKWRAP,
   });
 }

@@ -4,11 +4,12 @@ import {
   getEpisodeBySlug,
   resolveChoice,
 } from "@/lib/episodeGraph";
+import { effectiveAgeVerified } from "@/lib/ageVerification";
+import { resolveViewerSession } from "@/lib/viewerSessionResolve";
 import { hasEffectiveEntitlement } from "@/lib/entitlement";
 import { redactedPaywallPayload } from "@/lib/playbackRedaction";
 import {
   assertSessionIsolation,
-  getViewerSession,
   updateViewerSession,
 } from "@/lib/viewerSessionStore";
 
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const session = getViewerSession(sessionId);
+  const session = await resolveViewerSession(sessionId, request.headers);
   if (!session) {
     return NextResponse.json(
       { ok: false, error: "session_not_found" },
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
   const gate = canEnterNode(resolved.nextNode, {
     hasEntitlement: await hasEffectiveEntitlement(session),
     ageClickwrap: session.ageClickwrap,
-    ageVerified: session.ageVerified,
+    ageVerified: effectiveAgeVerified(session),
     regulated: session.regulated,
   });
 

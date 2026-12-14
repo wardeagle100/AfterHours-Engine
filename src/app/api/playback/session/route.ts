@@ -3,16 +3,18 @@ import { headers } from "next/headers";
 import { ROOM_412_EP1 } from "@/lib/episodeGraph";
 import {
   createViewerSession,
-  getViewerSession,
   toPublicSession,
   updateViewerSession,
 } from "@/lib/viewerSessionStore";
 import {
+  getRoleplayStore,
   getScaffoldCreditStore,
   getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
 import { grantCredits } from "@/lib/credits";
 import { trustedGeoFromHeaders } from "@/lib/requestGeo";
+import { resolveViewerSession } from "@/lib/viewerSessionResolve";
+import { effectiveAgeVerified } from "@/lib/ageVerification";
 import { clientMayWriteEntitlement } from "@/lib/entitlement";
 
 /**
@@ -23,6 +25,10 @@ import { clientMayWriteEntitlement } from "@/lib/entitlement";
  * (POST /api/playback/age-verify) and entitlement
  * and turns are never client-writable in production (2fans fulfilment only).
  */
+function publicSession(session: Parameters<typeof toPublicSession>[0]) {
+  return { ...toPublicSession(session), ageVerified: effectiveAgeVerified(session) };
+}
+
 export async function POST(request: Request) {
   const hdrs = await headers();
   const geo = trustedGeoFromHeaders(hdrs);
@@ -81,6 +87,19 @@ export async function POST(request: Request) {
   };
   await rp.saveSession(locked);
 
+  // Durable row so other serverless instances can restore this session.
+  const durable = getRoleplayStore();
+  if (durable !== rp) {
+    try {
+      const row = await durable.lockSession(session.sessionId);
+      row.regulated = session.regulated;
+      row.geo = { country: geo.country, region: geo.region };
+      await durable.saveSession(row);
+    } catch (err) {
+      console.error("[session] durable row create failed", err);
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     session: toPublicSession(session),
@@ -96,14 +115,14 @@ export async function GET(request: Request) {
       { status: 400 },
     );
   }
-  const session = getViewerSession(sessionId);
+  const session = await resolveViewerSession(sessionId, request.headers);
   if (!session) {
     return NextResponse.json(
       { ok: false, error: "session_not_found" },
       { status: 404 },
     );
   }
-  return NextResponse.json({ ok: true, session: toPublicSession(session) });
+  return NextResponse.json({ ok: true, session: publicSession(session) });
 }
 
 export async function PATCH(request: Request) {
@@ -150,7 +169,7 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const existing = getViewerSession(sessionId);
+  const existing = await resolveViewerSession(sessionId, request.headers);
   if (!existing) {
     return NextResponse.json(
       { ok: false, error: "session_not_found" },
@@ -187,5 +206,5 @@ export async function PATCH(request: Request) {
     );
   }
 
-  return NextResponse.json({ ok: true, session: toPublicSession(session) });
+  return NextResponse.json({ ok: true, session: publicSession(session) });
 }

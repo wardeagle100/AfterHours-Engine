@@ -13,6 +13,7 @@ import {
 } from "@/lib/attribution";
 import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
 import { inWorldError } from "@/lib/inWorldCopy";
+import { confirmAge } from "@/lib/ageClient";
 
 type BootSession = {
   sessionId: string;
@@ -144,6 +145,9 @@ export function HomeExperience() {
         displayName: data.session.displayName,
         phoneticKey: data.session.phoneticKey,
       };
+      // 18+ is confirmed at the door, so verified guests never hit a mid-story
+      // modal. A failure here just leaves the standalone modal as the fallback.
+      await confirmAge(boot.sessionId);
       window.sessionStorage.setItem("ah_session", JSON.stringify(boot));
       setSession(boot);
     } finally {
@@ -271,10 +275,14 @@ export function HomeExperience() {
                 onClick={() => void startSession()}
                 className="w-full rounded-2xl bg-gradient-to-r from-[#8f2e2e] to-[#c43c3c] px-4 py-3.5 text-sm font-medium tracking-wide text-white shadow-[0_12px_40px_rgba(196,60,60,0.28)] transition enabled:hover:brightness-110 disabled:opacity-40"
               >
-                {booting ? "Opening Room 412…" : "Start Episode 1"}
+                {booting ? "Opening Room 412…" : "Enter Room 412 (18+)"}
               </button>
+              <p className="text-center text-[11px] leading-snug text-white/40">
+                By entering you confirm you are {siteConfig.compliance.viewerMinimumAge} or older. Fictional
+                adult characters, AI-generated.
+              </p>
               {bootError ? (
-                <p className="text-sm text-rose-300">{bootError}</p>
+                <p role="alert" className="text-sm text-rose-300">{bootError}</p>
               ) : null}
             </section>
           ) : (

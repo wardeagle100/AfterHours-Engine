@@ -44,6 +44,9 @@ function newId(): string {
 }
 
 export function createViewerSession(opts?: {
+  sessionId?: string;
+  ageClickwrap?: boolean;
+  flags?: Record<string, string>;
   displayName?: string;
   phoneticKey?: string;
   ttsSpelling?: string;
@@ -58,17 +61,17 @@ export function createViewerSession(opts?: {
     opts?.phoneticKey?.trim().toLowerCase() || displayName.toLowerCase();
   const now = new Date();
   const record: ViewerSessionRecord = {
-    sessionId: newId(),
+    sessionId: opts?.sessionId ?? newId(),
     anonymousKey: newId(),
     displayName,
     phoneticKey,
     ttsSpelling: opts?.ttsSpelling?.trim() || displayName,
     regulated: Boolean(opts?.regulated),
-    ageClickwrap: false,
+    ageClickwrap: Boolean(opts?.ageClickwrap),
     ageVerified: Boolean(opts?.ageVerified),
     hasEntitlement: false,
     currentNodeId: opts?.entryNodeId ?? "bar_intro",
-    flags: {},
+    flags: { ...(opts?.flags ?? {}) },
     creditBalance: 10,
     /** Cold-start 0 — 3 free turns grant after Elena says their name in Ep1. */
     roleplayTurnsRemaining: 0,
