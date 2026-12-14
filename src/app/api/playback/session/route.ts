@@ -13,12 +13,14 @@ import {
 } from "@/lib/fantasyStoreSingleton";
 import { grantCredits } from "@/lib/credits";
 import { isRegulatedJurisdiction } from "@/config/compliance";
+import { clientMayWriteEntitlement } from "@/lib/entitlement";
 
 /**
  * POST /api/playback/session — create anonymous viewer session.
  * Captures first-touch referred_by_code / utm_source from body.
  * GET  /api/playback/session?sessionId= — fetch session snapshot.
- * PATCH /api/playback/session — age clickwrap / entitlement / attribution stubs.
+ * PATCH /api/playback/session — age clickwrap / attribution stubs. Entitlement
+ * and turns are never client-writable in production (2fans fulfilment only).
  */
 export async function POST(request: Request) {
   // Next 15+: headers() is async. Middleware stamps x-ah-* (not x-ah-geo-*).
@@ -149,6 +151,16 @@ export async function PATCH(request: Request) {
     return NextResponse.json(
       { ok: false, error: "missing_sessionId" },
       { status: 400 },
+    );
+  }
+
+  if (
+    body.hasEntitlement !== undefined &&
+    !clientMayWriteEntitlement()
+  ) {
+    return NextResponse.json(
+      { ok: false, error: "entitlement_not_client_writable" },
+      { status: 403 },
     );
   }
 
