@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { ComplianceBar } from "@/components/compliance/ComplianceBar";
 import { PaywallModal } from "@/components/player/PaywallModal";
 import { siteConfig } from "@/config/siteConfig";
 import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
@@ -68,6 +69,7 @@ export function RoleplayDrawer({
   const [mounted, setMounted] = useState(false);
   const [cliffhanger, setCliffhanger] = useState<Cliffhanger | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [ageGateOpen, setAgeGateOpen] = useState(false);
   const [ageClickwrap, setAgeClickwrap] = useState(false);
   const [ageVerified, setAgeVerified] = useState(false);
 
@@ -189,6 +191,10 @@ export function RoleplayDrawer({
         requires?: string;
       };
       if (!data.ok) {
+        if (data.requires === "age_gate") {
+          setAgeGateOpen(true);
+          return;
+        }
         setError(inWorldError(data.error ?? "turn_failed"));
         if (res.status === 402 || data.teaseLocked || data.requires === "paywall") {
           openTeasePaywall();
@@ -216,6 +222,16 @@ export function RoleplayDrawer({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId, ...body }),
     });
+    await refreshSessionGates();
+  }
+
+  async function verifyAge() {
+    const res = await fetch("/api/playback/age-verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId }),
+    });
+    if (res.ok) setAgeGateOpen(false);
     await refreshSessionGates();
   }
 
@@ -377,30 +393,42 @@ export function RoleplayDrawer({
           </div>
           <p className="text-xs text-white/30">{turnsLeftLabel(turnsRemaining)}</p>
         </footer>
+        <ComplianceBar variant="overlay" />
       </aside>
 
       <PaywallModal
-        open={paywallOpen}
-        reason="paywall"
+        open={paywallOpen || ageGateOpen}
+        reason={ageGateOpen ? "age_gate" : "paywall"}
         variant="phone_tease"
         sessionId={sessionId}
         ageClickwrap={ageClickwrap}
         ageVerified={ageVerified}
-        onClose={() => setPaywallOpen(false)}
+        onClose={() => {
+          setPaywallOpen(false);
+          setAgeGateOpen(false);
+        }}
         onAgeClickwrap={() => {
           void patchSession({ ageClickwrap: true });
         }}
         onAgeVerifiedStub={() => {
-          void patchSession({ ageVerified: true });
+          void verifyAge();
         }}
         onUnlockStub={() => {
-          void patchSession({
-            ageClickwrap: true,
-            ageVerified: true,
-            hasEntitlement: true,
-          });
+          void (async () => {
+            await patchSession({ ageClickwrap: true, hasEntitlement: true });
+            await verifyAge();
+          })();
           setPaywallOpen(false);
           setCliffhanger(null);
+        }}
+        onTwoFansUnlocked={(info) => {
+          if (typeof info.turnsRemaining === "number") {
+            setTurnsRemaining(info.turnsRemaining);
+          }
+          setPaywallOpen(false);
+          setCliffhanger(null);
+          setError(null);
+          void refreshHistory();
         }}
       />
     </>,

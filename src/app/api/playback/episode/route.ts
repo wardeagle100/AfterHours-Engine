@@ -6,6 +6,7 @@ import {
 } from "@/lib/episodeGraph";
 import { resolveMediaUrl, resolveNameStemUrl } from "@/lib/playbackUrls";
 import { redactedPaywallPayload } from "@/lib/playbackRedaction";
+import { hasEffectiveEntitlement } from "@/lib/entitlement";
 import { getViewerSession } from "@/lib/viewerSessionStore";
 
 /**
@@ -44,8 +45,10 @@ export async function GET(request: Request) {
     );
   }
 
+  const hasEntitlement = session ? await hasEffectiveEntitlement(session) : false;
+
   const gate = canEnterNode(node, {
-    hasEntitlement: Boolean(session?.hasEntitlement),
+    hasEntitlement,
     ageClickwrap: Boolean(session?.ageClickwrap),
     ageVerified: Boolean(session?.ageVerified),
     regulated: Boolean(session?.regulated),
@@ -95,7 +98,7 @@ export async function GET(request: Request) {
       ? {
           sessionId: session.sessionId,
           currentNodeId: session.currentNodeId,
-          hasEntitlement: session.hasEntitlement,
+          hasEntitlement,
           ageClickwrap: session.ageClickwrap,
           ageVerified: session.ageVerified,
         }

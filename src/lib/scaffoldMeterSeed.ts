@@ -16,7 +16,7 @@ import type { RoleplayStore } from "./roleplayEngine";
 const DEFAULT_CREDITS = 25;
 
 /**
- * Ensure age gate is clear for smoke when not regulated; never refill turns.
+ * Never refill turns. Age verification is server-set via /api/playback/age-verify.
  */
 export async function ensureScaffoldRoleplayMeters(
   store: RoleplayStore,
@@ -25,8 +25,8 @@ export async function ensureScaffoldRoleplayMeters(
 ): Promise<void> {
   const locked = await store.lockSession(sessionId);
   let dirty = false;
-  // Middleware may stamp regulated geo on other routes; keep age gate clear for smoke.
-  if (opts?.ageVerified !== false && !locked.ageVerified) {
+  // Only an explicit dev/smoke opt-in may pre-verify; production never does.
+  if (opts?.ageVerified === true && !locked.ageVerified && !locked.regulated) {
     locked.ageVerified = true;
     dirty = true;
   }

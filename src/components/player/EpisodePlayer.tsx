@@ -390,6 +390,17 @@ export function EpisodePlayer({
     return data;
   }
 
+  async function verifyAge() {
+    const res = await fetch("/api/playback/age-verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId }),
+    });
+    if (res.ok) {
+      setSession((s) => ({ ...s, ageVerified: true }));
+    }
+  }
+
   /** Clear current gate then reload — next 403/402 opens in-place. */
   async function clearGateAndRetry(body: Record<string, unknown>) {
     const pending = paywall.pendingNodeId;
@@ -539,14 +550,20 @@ export function EpisodePlayer({
           void clearGateAndRetry({ ageClickwrap: true });
         }}
         onUnlockStub={() => {
-          void clearGateAndRetry({
-            ageClickwrap: true,
-            hasEntitlement: true,
-            ageVerified: true,
-          });
+          void (async () => {
+            await patchSession({ ageClickwrap: true, hasEntitlement: true });
+            await verifyAge();
+            await clearGateAndRetry({});
+          })();
+        }}
+        onTwoFansUnlocked={() => {
+          void clearGateAndRetry({});
         }}
         onAgeVerifiedStub={() => {
-          void clearGateAndRetry({ ageVerified: true });
+          void (async () => {
+            await verifyAge();
+            await clearGateAndRetry({});
+          })();
         }}
       />
     </section>

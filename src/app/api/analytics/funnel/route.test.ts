@@ -28,6 +28,13 @@ describe("POST /api/analytics/funnel", () => {
     assert.equal(json.error, "server_only_event");
   });
 
+  it("rejects checkout_initiated from the public client beacon", async () => {
+    const res = await POST(
+      beacon({ event: "checkout_initiated", props: { sessionKey: "s_abcdef123456" } }),
+    );
+    assert.equal(res.status, 403);
+  });
+
   it("still accepts the three client-side funnel events", async () => {
     for (const event of [
       "name_preview_played",

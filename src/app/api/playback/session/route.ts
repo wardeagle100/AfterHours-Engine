@@ -12,45 +12,27 @@ import {
   getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
 import { grantCredits } from "@/lib/credits";
-import { isRegulatedJurisdiction } from "@/config/compliance";
+import { trustedGeoFromHeaders } from "@/lib/requestGeo";
+import { clientMayWriteEntitlement } from "@/lib/entitlement";
 
 /**
  * POST /api/playback/session — create anonymous viewer session.
  * Captures first-touch referred_by_code / utm_source from body.
  * GET  /api/playback/session?sessionId= — fetch session snapshot.
- * PATCH /api/playback/session — age clickwrap / entitlement / attribution stubs.
+ * PATCH /api/playback/session — age clickwrap / attribution stubs. ageVerified
+ * (POST /api/playback/age-verify) and entitlement
+ * and turns are never client-writable in production (2fans fulfilment only).
  */
 export async function POST(request: Request) {
-  // Next 15+: headers() is async. Middleware stamps x-ah-* (not x-ah-geo-*).
   const hdrs = await headers();
-  const geoCountry =
-    hdrs.get("x-ah-country") ||
-    hdrs.get("x-ah-geo-country") ||
-    hdrs.get("cf-ipcountry") ||
-    hdrs.get("x-vercel-ip-country") ||
-    null;
-  const geoRegion =
-    hdrs.get("x-ah-region") ||
-    hdrs.get("x-ah-geo-region") ||
-    hdrs.get("cf-region") ||
-    hdrs.get("x-vercel-ip-country-region") ||
-    null;
-  const regulatedHeader = hdrs.get("x-ah-regulated");
-  const geo = {
-    country: geoCountry ? geoCountry.toUpperCase() : null,
-    region: geoRegion ? geoRegion.toUpperCase() : null,
-  };
-  const regulatedFromGeo =
-    regulatedHeader === "1" ||
-    regulatedHeader === "true" ||
-    isRegulatedJurisdiction(geo);
+  const geo = trustedGeoFromHeaders(hdrs);
+  const regulatedFromGeo = geo.regulated || hdrs.get("x-ah-regulated") === "1";
 
   let body: {
     displayName?: string;
     phoneticKey?: string;
     ttsSpelling?: string;
     regulated?: boolean;
-    ageVerified?: boolean;
     referredByCode?: string;
     utmSource?: string;
     ref?: string;
@@ -72,7 +54,6 @@ export async function POST(request: Request) {
     phoneticKey: body.phoneticKey,
     ttsSpelling: body.ttsSpelling,
     regulated,
-    ageVerified: body.ageVerified,
     entryNodeId: ROOM_412_EP1.entryNodeId,
     referredByCode: body.referredByCode ?? body.ref,
     utmSource: body.utmSource,
@@ -152,6 +133,23 @@ export async function PATCH(request: Request) {
     );
   }
 
+  if (body.ageVerified !== undefined) {
+    return NextResponse.json(
+      { ok: false, error: "age_verified_not_client_writable" },
+      { status: 403 },
+    );
+  }
+
+  if (
+    body.hasEntitlement !== undefined &&
+    !clientMayWriteEntitlement()
+  ) {
+    return NextResponse.json(
+      { ok: false, error: "entitlement_not_client_writable" },
+      { status: 403 },
+    );
+  }
+
   const existing = getViewerSession(sessionId);
   if (!existing) {
     return NextResponse.json(
@@ -163,9 +161,6 @@ export async function PATCH(request: Request) {
   const patch: Parameters<typeof updateViewerSession>[1] = {};
   if (typeof body.ageClickwrap === "boolean") {
     patch.ageClickwrap = body.ageClickwrap;
-  }
-  if (typeof body.ageVerified === "boolean") {
-    patch.ageVerified = body.ageVerified;
   }
   if (typeof body.hasEntitlement === "boolean") {
     patch.hasEntitlement = body.hasEntitlement;
@@ -190,13 +185,6 @@ export async function PATCH(request: Request) {
       { ok: false, error: "session_not_found" },
       { status: 404 },
     );
-  }
-
-  if (typeof body.ageVerified === "boolean") {
-    const rp = getScaffoldRoleplayStore();
-    const locked = await rp.lockSession(sessionId);
-    locked.ageVerified = body.ageVerified;
-    await rp.saveSession(locked);
   }
 
   return NextResponse.json({ ok: true, session: toPublicSession(session) });

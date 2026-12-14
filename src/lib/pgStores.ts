@@ -153,6 +153,7 @@ function rowToSession(row: {
   roleplay_turns_remaining: number;
   regulated: boolean;
   age_verified: boolean;
+  age_verification_provider: string | null;
   geo_country: string | null;
   geo_region: string | null;
   tease_granted: boolean | null;
@@ -171,7 +172,9 @@ function rowToSession(row: {
     memorySummary: row.memory_summary,
     roleplayTurnsRemaining: row.roleplay_turns_remaining,
     regulated: row.regulated,
-    ageVerified: row.age_verified,
+    // Rows auto-seeded before server-side verification have no provider.
+    ageVerified: row.age_verified && row.age_verification_provider !== null,
+    ageVerificationProvider: row.age_verification_provider,
     geo,
     teaseGranted: Boolean(row.tease_granted),
   };
@@ -195,6 +198,7 @@ export function createPgRoleplayStore(pool: Pool): RoleplayStore & {
                           roleplay_turns_remaining,
                           regulated,
                           age_verified,
+                          age_verification_provider,
                           geo_country,
                           geo_region,
                           COALESCE(tease_granted, FALSE) AS tease_granted
@@ -218,6 +222,7 @@ export function createPgRoleplayStore(pool: Pool): RoleplayStore & {
                             roleplay_turns_remaining,
                             regulated,
                             age_verified,
+                            age_verification_provider,
                             geo_country,
                             geo_region,
                             COALESCE(tease_granted, FALSE) AS tease_granted
@@ -248,7 +253,8 @@ export function createPgRoleplayStore(pool: Pool): RoleplayStore & {
              regulated = $6,
              geo_country = $7,
              geo_region = $8,
-             tease_granted = COALESCE($9, tease_granted)
+             tease_granted = COALESCE($9, tease_granted),
+             age_verification_provider = COALESCE($10, age_verification_provider)
          WHERE id = $1::uuid`,
         [
           state.sessionId,
@@ -262,6 +268,7 @@ export function createPgRoleplayStore(pool: Pool): RoleplayStore & {
           "teaseGranted" in state
             ? Boolean((state as { teaseGranted?: boolean }).teaseGranted)
             : null,
+          state.ageVerificationProvider ?? null,
         ],
       );
     },

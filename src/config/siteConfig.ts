@@ -2,7 +2,8 @@
  * Central brand + pricing SKUs for AfterHours / Room 412 / Elena.
  * Keep studio, series, character, and price strings here — nowhere else.
  *
- * Payments: NOWPayments is the default live web CTA.
+ * Payments: 2fans guest card checkout ($7.99) is the default live web CTA;
+ * NOWPayments is blocked for US owners and kept only for legacy IPNs.
  * Fanvue = Experiences + OAuth Creator Payments (Checkout Links removed).
  */
 
@@ -135,13 +136,22 @@ export const siteConfig = {
     turnCredits: 1,
     voiceNoteCredits: 2,
     freeTeaseTurns: 3,
+    /** Phone turns granted per $7.99 2fans unlock (override: TWOFANS_UNLOCK_TURNS). */
+    paidUnlockTurns: 250,
     distillMessageWindow: 8,
     fromRoleplayStoryboardCredits: 2,
   },
   payments: {
     /** Day-1 live default CTA rail. */
-    defaultLiveRail: "nowpayments" as const,
-    rails: ["nowpayments", "fanvue"] as const,
+    defaultLiveRail: "2fans" as const,
+    rails: ["2fans", "nowpayments", "fanvue"] as const,
+    /** 2fans (Dropfans) guest card checkout — supersedes NOWPayments as default. */
+    twofans: {
+      sku: "room-412-phone-2fans",
+      priceUsd: 7.99,
+      label: "Unlock Room 412",
+      cardDescriptors: ["DROPFANS", "CENTROBILL"] as const,
+    },
     fanvue: {
       checkoutLinks: false as const,
       experiences: true as const,
@@ -170,7 +180,7 @@ export type SiteConfig = typeof siteConfig;
 export function getCheckoutFlags() {
   return {
     defaultRail: siteConfig.payments.defaultLiveRail,
-    nowpaymentsEnabled: true,
+    nowpaymentsEnabled: false,
     fanvueCheckoutLinkEnabled: false,
     fanvueExperiencesEnabled: true,
     fanvueOAuthEnabled: true,

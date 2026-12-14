@@ -4,6 +4,7 @@ import {
   getEpisodeBySlug,
   resolveChoice,
 } from "@/lib/episodeGraph";
+import { hasEffectiveEntitlement } from "@/lib/entitlement";
 import { redactedPaywallPayload } from "@/lib/playbackRedaction";
 import {
   assertSessionIsolation,
@@ -76,7 +77,7 @@ export async function POST(request: Request) {
   }
 
   const gate = canEnterNode(resolved.nextNode, {
-    hasEntitlement: session.hasEntitlement,
+    hasEntitlement: await hasEffectiveEntitlement(session),
     ageClickwrap: session.ageClickwrap,
     ageVerified: session.ageVerified,
     regulated: session.regulated,

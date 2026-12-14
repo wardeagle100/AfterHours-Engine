@@ -17,17 +17,20 @@ export type RequestGeo = GeoContext & {
 };
 
 export function readGeoFromHeaders(headers: Headers): RequestGeo {
+  // Vercel overwrites its own geo headers; cf-* is client-sendable unless the
+  // app really sits behind Cloudflare, so it is ignored on Vercel.
+  const trustCf = process.env.VERCEL !== "1" || process.env.TRUST_CF_GEO === "1";
   const country =
-    headers.get(GEO_HEADER_COUNTRY) ??
-    headers.get("CF-IPCountry") ??
     headers.get(VERCEL_GEO_COUNTRY) ??
-    headers.get("x-vercel-ip-country") ??
+    (trustCf
+      ? (headers.get(GEO_HEADER_COUNTRY) ?? headers.get("CF-IPCountry"))
+      : null) ??
     null;
   const region =
-    headers.get(GEO_HEADER_REGION) ??
-    headers.get("CF-Region") ??
     headers.get(VERCEL_GEO_REGION) ??
-    headers.get("x-vercel-ip-country-region") ??
+    (trustCf
+      ? (headers.get(GEO_HEADER_REGION) ?? headers.get("CF-Region"))
+      : null) ??
     null;
 
   const geo: GeoContext = {

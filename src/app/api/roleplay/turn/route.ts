@@ -9,6 +9,8 @@ import {
   ensureScaffoldCredits,
   ensureScaffoldRoleplayMeters,
 } from "@/lib/scaffoldMeterSeed";
+import { requireAgeGate } from "@/lib/ageGate";
+import { getTwoFansStore } from "@/lib/twofansStore";
 import {
   isRoleplayPersona,
   runRoleplayTurn,
@@ -60,6 +62,9 @@ export async function POST(request: Request) {
     persona = body.persona;
   }
 
+  const blocked = await requireAgeGate(request, sessionId);
+  if (blocked) return blocked;
+
   // Prefer Neon when DATABASE_URL is set; soft-fallback to scaffold memory.
   let store = getRoleplayStore();
   let credits = getCreditStore();
@@ -74,12 +79,26 @@ export async function POST(request: Request) {
     await ensureScaffoldCredits(credits, sessionId);
   }
 
-  const result = await runRoleplayTurn(store, credits, {
-    sessionId,
-    message,
-    persona,
-    requestVoiceNote: Boolean(body.requestVoiceNote),
-  });
+  // A paid 2fans unlock is metered by the turn counter only; do not also
+  // draw down the shared scaffold credit wallet (voice notes still charge).
+  let paidUnlock = false;
+  try {
+    paidUnlock = Boolean(await getTwoFansStore()?.hasActiveUnlock(sessionId));
+  } catch (err) {
+    console.error("[roleplay/turn] 2fans unlock lookup failed", err);
+  }
+
+  const result = await runRoleplayTurn(
+    store,
+    credits,
+    {
+      sessionId,
+      message,
+      persona,
+      requestVoiceNote: Boolean(body.requestVoiceNote),
+    },
+    { chargeCredits: !paidUnlock },
+  );
 
   if (!result.ok) {
     return NextResponse.json(

@@ -479,3 +479,56 @@ describe("distill → from-roleplay storyboard (2 credits)", () => {
     assert.equal(credits.getBalance("fr1"), before - CREDIT_COSTS.storyboard);
   });
 });
+
+describe("Phone persona honesty (Elena is never presented as a physically real human)", () => {
+  it("every persona system prompt forces a plain AI answer when sincerely asked", async () => {
+    const { personaSystemPrompt } = await import("./roleplayEngine");
+    for (const persona of ROLEPLAY_PERSONAS) {
+      const prompt = personaSystemPrompt(persona);
+      assert.match(prompt, /sincerely asks/i, persona);
+      assert.match(prompt, /AI-generated fictional character/i, persona);
+      assert.match(prompt, /not a physically real human/i, persona);
+      assert.match(prompt, /never claim to be human/i, persona);
+      assert.match(prompt, /never (arrange|promise)|in-person meeting/i, persona);
+      assert.match(prompt, /never imply you are a real person/i, persona);
+      assert.doesNotMatch(prompt, /(?<!imply )you are a real (person|human|woman)/i, persona);
+    }
+  });
+
+  it("offline fallback answers real/human/meet-up questions with the AI disclosure", async () => {
+    const savedEnv = {
+      a: process.env.STORYBOARD_LLM_API_KEY,
+      b: process.env.XAI_API_KEY,
+    };
+    delete process.env.STORYBOARD_LLM_API_KEY;
+    delete process.env.XAI_API_KEY;
+    try {
+      for (const q of [
+        "are you a real person?",
+        "Are you human",
+        "are you actually real",
+        "can we meet in person",
+        "is this a bot?",
+      ]) {
+        const store = createMemoryRoleplayStore({
+          sessionId: "honest",
+          roleplayTurnsRemaining: 5,
+          ageVerified: true,
+        });
+        const result = await runRoleplayTurn(store, null, {
+          sessionId: "honest",
+          message: q,
+          persona: "hotel_stranger",
+        });
+        assert.equal(result.ok, true, q);
+        if (result.ok) {
+          assert.match(result.assistantMessage.content, /AI-generated fictional character/i, q);
+          assert.match(result.assistantMessage.content, /not a real person/i, q);
+        }
+      }
+    } finally {
+      if (savedEnv.a !== undefined) process.env.STORYBOARD_LLM_API_KEY = savedEnv.a;
+      if (savedEnv.b !== undefined) process.env.XAI_API_KEY = savedEnv.b;
+    }
+  });
+});

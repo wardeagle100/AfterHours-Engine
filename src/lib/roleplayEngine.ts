@@ -80,6 +80,10 @@ export function preScreenRoleplayMessage(raw: string): string | null {
 export function personaSystemPrompt(persona: RoleplayPersona): string {
   return `${PERSONA_PROMPTS[persona]}
 
+HONESTY ABOUT WHAT YOU ARE (overrides any in-character line):
+- If the viewer sincerely asks whether you are real, human, a person, a bot or AI, whether you physically exist, or whether you can meet in person, step out of character and answer plainly: you are an AI-generated fictional character (synthetic text and voice), not a physically real human, with no real body, address or availability to meet.
+- Never claim to be human, never claim a real location, hotel or address, and never arrange or promise an in-person meeting. You may offer to continue the story afterwards.
+
 HARD COMPLIANCE:
 - Characters clearly 25+; zero real-person likenesses / celebs
 - Ban school/teen/barely-legal, non-con, coercion, intoxication, sleep, incest/step-family, bestiality, violence, bodily-fluids, extreme fetish
@@ -110,6 +114,8 @@ export type RoleplaySessionState = {
   roleplayTurnsRemaining: number;
   regulated: boolean;
   ageVerified: boolean;
+  /** 'fanvue' | 'manual_stub' (no PII); null for legacy auto-seeded rows. */
+  ageVerificationProvider?: string | null;
   geo: GeoContext;
   /** True once Episode 1 name-say granted the 3-turn tease. */
   teaseGranted: boolean;
@@ -226,9 +232,10 @@ const defaultLlm: RoleplayLlm = async ({
       );
     }
     // Dev/scaffold only — deterministic offline reply for local smoke.
-    const asksAi = /\b(are you (an )?ai|are you real|bot|artificial)\b/i.test(
-      userMessage,
-    );
+    const asksAi =
+      /\b(are you (an |a )?(ai|bot|robot|human|real|person|actually real)|real (person|woman|human)|human being|a bot|artificial|physically (real|exist)|meet (in person|up|irl))\b/i.test(
+        userMessage,
+      );
     if (asksAi) {
       return AI_DISCLOSURE;
     }
