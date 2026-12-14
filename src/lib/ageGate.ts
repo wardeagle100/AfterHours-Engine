@@ -3,6 +3,11 @@ import { getRoleplayStore } from "./fantasyStoreSingleton";
 import type { RoleplayStore } from "./roleplayEngine";
 import { trustedGeoFromHeaders } from "./requestGeo";
 import { getViewerSession } from "./viewerSessionStore";
+import {
+  effectiveAgeVerified,
+  isSelfAttestedProvider,
+  requireThirdPartyIdv,
+} from "./ageVerification";
 
 /**
  * Server-side regulated-jurisdiction gate (GB + 27 US states): the session is
@@ -38,7 +43,11 @@ export async function evaluateAgeGate(
     }
   }
 
-  const verified = Boolean(viewer?.ageVerified || row?.ageVerified);
+  const rowVerified = Boolean(
+    row?.ageVerified &&
+      !(requireThirdPartyIdv() && isSelfAttestedProvider(row.ageVerificationProvider)),
+  );
+  const verified = Boolean((viewer && effectiveAgeVerified(viewer)) || rowVerified);
   return { allowed: verified, regulated: true };
 }
 

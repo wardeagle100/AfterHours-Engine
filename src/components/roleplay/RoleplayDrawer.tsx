@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ComplianceBar } from "@/components/compliance/ComplianceBar";
+import { confirmAge, type AgeConfirmResult } from "@/lib/ageClient";
 import { PaywallModal } from "@/components/player/PaywallModal";
 import { siteConfig } from "@/config/siteConfig";
 import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
@@ -225,14 +226,16 @@ export function RoleplayDrawer({
     await refreshSessionGates();
   }
 
-  async function verifyAge() {
-    const res = await fetch("/api/playback/age-verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId }),
-    });
-    if (res.ok) setAgeGateOpen(false);
-    await refreshSessionGates();
+  /** Server-side 18+ clickwrap, then resend the blocked message automatically. */
+  async function handleAgeConfirm(): Promise<AgeConfirmResult> {
+    const result = await confirmAge(sessionId);
+    if (!result.ok) return result;
+    setAgeClickwrap(true);
+    setAgeVerified(result.ageVerified);
+    setAgeGateOpen(false);
+    setError(null);
+    if (input.trim()) await sendTurn();
+    return result;
   }
 
   if (!open || !mounted) return null;
@@ -407,16 +410,11 @@ export function RoleplayDrawer({
           setPaywallOpen(false);
           setAgeGateOpen(false);
         }}
-        onAgeClickwrap={() => {
-          void patchSession({ ageClickwrap: true });
-        }}
-        onAgeVerifiedStub={() => {
-          void verifyAge();
-        }}
+        onAgeClickwrap={handleAgeConfirm}
         onUnlockStub={() => {
           void (async () => {
             await patchSession({ ageClickwrap: true, hasEntitlement: true });
-            await verifyAge();
+            await confirmAge(sessionId);
           })();
           setPaywallOpen(false);
           setCliffhanger(null);

@@ -31,10 +31,10 @@ describe("pg roleplay store age verification", { skip: !url }, () => {
     assert.equal(flagged.geo.country, "GB");
 
     flagged.ageVerified = true;
-    flagged.ageVerificationProvider = "manual_stub";
+    flagged.ageVerificationProvider = "clickwrap";
     await store.saveSession(flagged);
     const verified = await store.lockSession(id);
     assert.equal(verified.ageVerified, true);
-    assert.equal(verified.ageVerificationProvider, "manual_stub");
+    assert.equal(verified.ageVerificationProvider, "clickwrap");
   });
 });

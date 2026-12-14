@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ComplianceBar } from "@/components/compliance/ComplianceBar";
+import { PaywallModal } from "@/components/player/PaywallModal";
+import { confirmAge, type AgeConfirmResult } from "@/lib/ageClient";
 
 type FantasyDirectorDrawerProps = {
   open: boolean;
@@ -38,6 +40,7 @@ export function FantasyDirectorDrawer({
   const [balance, setBalance] = useState<number | null>(null);
   const [source, setSource] = useState<"prompt" | "roleplay">("prompt");
   const [mounted, setMounted] = useState(false);
+  const [ageGateOpen, setAgeGateOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -105,6 +108,7 @@ export function FantasyDirectorDrawer({
       const data = (await res.json()) as {
         ok: boolean;
         error?: string;
+        requires?: string;
         jobId?: string;
         status?: string;
         title?: string;
@@ -113,6 +117,10 @@ export function FantasyDirectorDrawer({
       };
 
       if (!data.ok) {
+        if (data.requires === "age_gate") {
+          setAgeGateOpen(true);
+          return;
+        }
         setError(data.error ?? "storyboard_failed");
         return;
       }
@@ -130,6 +138,15 @@ export function FantasyDirectorDrawer({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Server-side 18+ clickwrap, then rerun the blocked request automatically. */
+  async function handleAgeConfirm(): Promise<AgeConfirmResult> {
+    const result = await confirmAge(sessionId);
+    if (!result.ok) return result;
+    setAgeGateOpen(false);
+    await startStoryboard();
+    return result;
   }
 
   if (!open || !mounted) return null;
@@ -227,6 +244,15 @@ export function FantasyDirectorDrawer({
         ) : null}
       </div>
       <ComplianceBar variant="overlay" />
+      <PaywallModal
+        open={ageGateOpen}
+        reason="age_gate"
+        sessionId={sessionId}
+        ageClickwrap={false}
+        onClose={() => setAgeGateOpen(false)}
+        onAgeClickwrap={handleAgeConfirm}
+        onUnlockStub={() => undefined}
+      />
     </aside>,
     document.body,
   );

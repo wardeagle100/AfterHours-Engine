@@ -4,6 +4,7 @@ import { CheckoutCta } from "@/components/checkout/CheckoutCta";
 import { TwoFansCheckout } from "@/components/checkout/TwoFansCheckout";
 import { AgeClickwrap } from "@/components/compliance/AgeClickwrap";
 import { siteConfig } from "@/config/siteConfig";
+import type { AgeConfirmResult } from "@/lib/ageClient";
 
 /** Dev-only shortcut; hidden in production builds unless explicitly enabled. */
 const SHOW_LOCAL_UNLOCK_STUB =
@@ -21,11 +22,10 @@ type PaywallModalProps = {
   onClose: () => void;
   ageClickwrap: boolean;
   ageVerified?: boolean;
-  onAgeClickwrap: () => void;
+  onAgeClickwrap: () => Promise<AgeConfirmResult>;
   onUnlockStub: () => void;
   /** Fired after the server confirms a paid 2fans order for this session. */
   onTwoFansUnlocked?: (info: { turnsRemaining: number | null }) => void;
-  onAgeVerifiedStub?: () => void;
   sessionId?: string | null;
   /** Turn-3 Phone cliffhanger uses phone_tease copy. */
   variant?: PaywallVariant;
@@ -43,13 +43,13 @@ export function PaywallModal({
   onAgeClickwrap,
   onUnlockStub,
   onTwoFansUnlocked,
-  onAgeVerifiedStub,
   sessionId,
   variant = "episode",
 }: PaywallModalProps) {
   if (!open) return null;
 
-  const showClickwrap = reason === "clickwrap" || !ageClickwrap;
+  const showClickwrap =
+    reason === "clickwrap" || reason === "age_gate" || !ageClickwrap;
   const isTease = variant === "phone_tease" && reason === "paywall";
 
   return (
@@ -87,7 +87,7 @@ export function PaywallModal({
               {reason === "clickwrap"
                 ? `Explicit scenes require ${siteConfig.compliance.viewerMinimumAge}+ confirmation.`
                 : reason === "age_gate"
-                  ? "This jurisdiction requires age verification before explicit unlock."
+                  ? "Confirm you are 18 or older to continue. This jurisdiction requires it before explicit scenes."
                   : isTease
                     ? "Your three free whispers are spent. Unlock Room 412 access to keep texting — and hear what she almost said."
                     : "Continue past the R-rated intro with a one-time $7.99 card unlock (guest checkout, no account) or Fanvue Experiences."}
@@ -104,17 +104,10 @@ export function PaywallModal({
         </div>
 
         {showClickwrap ? (
-          <AgeClickwrap attested={ageClickwrap} onAttest={onAgeClickwrap} />
-        ) : null}
-
-        {reason === "age_gate" ? (
-          <button
-            type="button"
-            onClick={onAgeVerifiedStub}
-            className="w-full rounded-2xl border border-[rgba(212,160,90,0.45)] bg-[rgba(212,160,90,0.1)] px-4 py-3 text-sm text-[#f4e4c4] hover:border-[rgba(212,160,90,0.7)]"
-          >
-            I’ve verified my age
-          </button>
+          <AgeClickwrap
+            attested={ageClickwrap && reason === "paywall"}
+            onAttest={onAgeClickwrap}
+          />
         ) : null}
 
         {reason === "paywall" && ageClickwrap ? (

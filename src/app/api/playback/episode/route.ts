@@ -7,7 +7,8 @@ import {
 import { resolveMediaUrl, resolveNameStemUrl } from "@/lib/playbackUrls";
 import { redactedPaywallPayload } from "@/lib/playbackRedaction";
 import { hasEffectiveEntitlement } from "@/lib/entitlement";
-import { getViewerSession } from "@/lib/viewerSessionStore";
+import { effectiveAgeVerified } from "@/lib/ageVerification";
+import { resolveViewerSession } from "@/lib/viewerSessionResolve";
 
 /**
  * GET /api/playback/episode?slug=&sessionId=&nodeId=
@@ -28,7 +29,9 @@ export async function GET(request: Request) {
     );
   }
 
-  const session = sessionId ? getViewerSession(sessionId) : null;
+  const session = sessionId
+    ? await resolveViewerSession(sessionId, request.headers)
+    : null;
   if (sessionId && !session) {
     return NextResponse.json(
       { ok: false, error: "session_not_found" },
@@ -50,7 +53,7 @@ export async function GET(request: Request) {
   const gate = canEnterNode(node, {
     hasEntitlement,
     ageClickwrap: Boolean(session?.ageClickwrap),
-    ageVerified: Boolean(session?.ageVerified),
+    ageVerified: Boolean(session && effectiveAgeVerified(session)),
     regulated: Boolean(session?.regulated),
   });
 
@@ -100,7 +103,8 @@ export async function GET(request: Request) {
           currentNodeId: session.currentNodeId,
           hasEntitlement,
           ageClickwrap: session.ageClickwrap,
-          ageVerified: session.ageVerified,
+          ageVerified: effectiveAgeVerified(session),
+          regulated: session.regulated,
         }
       : null,
   });
