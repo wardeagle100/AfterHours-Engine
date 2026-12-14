@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { ComplianceBar } from "@/components/compliance/ComplianceBar";
 import { ComplianceFooter } from "@/components/compliance/ComplianceFooter";
 import { siteConfig } from "@/config/siteConfig";
 import "./globals.css";
@@ -48,6 +49,7 @@ export default function RootLayout({
         {/* Keep footer below fixed drawers (portaled at z-50); same z as main
             previously let the footer stacking context paint over drawer inputs. */}
         <div className="relative z-0">
+          <ComplianceBar />
           <ComplianceFooter />
         </div>
       </body>

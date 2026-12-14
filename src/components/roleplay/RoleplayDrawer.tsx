@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { ComplianceBar } from "@/components/compliance/ComplianceBar";
 import { PaywallModal } from "@/components/player/PaywallModal";
 import { siteConfig } from "@/config/siteConfig";
 import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
@@ -377,6 +378,7 @@ export function RoleplayDrawer({
           </div>
           <p className="text-xs text-white/30">{turnsLeftLabel(turnsRemaining)}</p>
         </footer>
+        <ComplianceBar variant="overlay" />
       </aside>
 
       <PaywallModal
@@ -401,6 +403,15 @@ export function RoleplayDrawer({
           });
           setPaywallOpen(false);
           setCliffhanger(null);
+        }}
+        onTwoFansUnlocked={(info) => {
+          if (typeof info.turnsRemaining === "number") {
+            setTurnsRemaining(info.turnsRemaining);
+          }
+          setPaywallOpen(false);
+          setCliffhanger(null);
+          setError(null);
+          void refreshHistory();
         }}
       />
     </>,

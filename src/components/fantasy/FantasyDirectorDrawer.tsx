@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { ComplianceBar } from "@/components/compliance/ComplianceBar";
 
 type FantasyDirectorDrawerProps = {
   open: boolean;
@@ -225,6 +226,7 @@ export function FantasyDirectorDrawer({
           </div>
         ) : null}
       </div>
+      <ComplianceBar variant="overlay" />
     </aside>,
     document.body,
   );

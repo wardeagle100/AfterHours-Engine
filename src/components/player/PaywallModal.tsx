@@ -1,8 +1,14 @@
 "use client";
 
 import { CheckoutCta } from "@/components/checkout/CheckoutCta";
+import { TwoFansCheckout } from "@/components/checkout/TwoFansCheckout";
 import { AgeClickwrap } from "@/components/compliance/AgeClickwrap";
 import { siteConfig } from "@/config/siteConfig";
+
+/** Dev-only shortcut; hidden in production builds unless explicitly enabled. */
+const SHOW_LOCAL_UNLOCK_STUB =
+  process.env.NODE_ENV !== "production" ||
+  process.env.NEXT_PUBLIC_ENABLE_LOCAL_UNLOCK_STUB === "1";
 
 /** Gate steps: 403 clickwrap → 403 age verification → 402 payment. */
 export type PaywallReason = "paywall" | "clickwrap" | "age_gate";
@@ -17,6 +23,8 @@ type PaywallModalProps = {
   ageVerified?: boolean;
   onAgeClickwrap: () => void;
   onUnlockStub: () => void;
+  /** Fired after the server confirms a paid 2fans order for this session. */
+  onTwoFansUnlocked?: (info: { turnsRemaining: number | null }) => void;
   onAgeVerifiedStub?: () => void;
   sessionId?: string | null;
   /** Turn-3 Phone cliffhanger uses phone_tease copy. */
@@ -34,6 +42,7 @@ export function PaywallModal({
   ageVerified = false,
   onAgeClickwrap,
   onUnlockStub,
+  onTwoFansUnlocked,
   onAgeVerifiedStub,
   sessionId,
   variant = "episode",
@@ -81,7 +90,7 @@ export function PaywallModal({
                   ? "This jurisdiction requires age verification before explicit unlock."
                   : isTease
                     ? "Your three free whispers are spent. Unlock Room 412 access to keep texting — and hear what she almost said."
-                    : "Continue past the R-rated intro with crypto (default) or Fanvue Experiences."}
+                    : "Continue past the R-rated intro with a one-time $7.99 card unlock (guest checkout, no account) or Fanvue Experiences."}
             </p>
           </div>
           <button
@@ -113,14 +122,20 @@ export function PaywallModal({
             {ageVerified ? (
               <p className="text-xs text-emerald-300/90">Age verified.</p>
             ) : null}
+            <TwoFansCheckout
+              sessionId={sessionId}
+              onUnlocked={(info) => onTwoFansUnlocked?.(info)}
+            />
             <CheckoutCta sessionId={sessionId} />
-            <button
-              type="button"
-              onClick={onUnlockStub}
-              className="w-full rounded-2xl bg-gradient-to-r from-[#8f2e2e] to-[#c43c3c] px-4 py-3 text-sm font-medium text-white shadow-[0_12px_36px_rgba(196,60,60,0.3)] hover:brightness-110"
-            >
-              {isTease ? "Unlock Room 412 (local)" : "Grant entitlement (local)"}
-            </button>
+            {SHOW_LOCAL_UNLOCK_STUB ? (
+              <button
+                type="button"
+                onClick={onUnlockStub}
+                className="w-full rounded-2xl border border-white/15 px-4 py-3 text-sm text-white/60 hover:text-white/90"
+              >
+                {isTease ? "Unlock Room 412 (local)" : "Grant entitlement (local)"}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

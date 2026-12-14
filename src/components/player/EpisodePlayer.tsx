@@ -545,6 +545,9 @@ export function EpisodePlayer({
             ageVerified: true,
           });
         }}
+        onTwoFansUnlocked={() => {
+          void clearGateAndRetry({ hasEntitlement: true });
+        }}
         onAgeVerifiedStub={() => {
           void clearGateAndRetry({ ageVerified: true });
         }}

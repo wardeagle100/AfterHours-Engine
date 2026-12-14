@@ -11,7 +11,8 @@ type CheckoutCtaProps = {
 };
 
 /**
- * MVP day-1: NOWPayments is the default live checkout CTA.
+ * Default live checkout is 2fans (see TwoFansCheckout). NOWPayments is hidden
+ * unless re-enabled in getCheckoutFlags (blocked for US owners).
  * Fanvue = Experiences + OAuth (Checkout Links removed).
  * order_id aligned to `${sessionId}:${ep1Sku}` when sessionId present.
  */
@@ -35,21 +36,25 @@ export function CheckoutCta({ sessionId }: CheckoutCtaProps) {
     <div className="space-y-4">
       <p className="text-sm text-zinc-400">{intro.label}</p>
 
-      <a
-        href={nowUrl}
-        className="flex w-full items-center justify-between rounded-md bg-zinc-100 px-4 py-3 text-sm font-medium text-zinc-900 hover:bg-white"
-        data-order-id={
-          sessionId ? buildEp1NowPaymentsOrderId(sessionId) : undefined
-        }
-      >
-        <span>{nowpayments.label}</span>
-        <span>${nowpayments.priceUsd.toFixed(2)}</span>
-      </a>
-      <p className="text-xs text-zinc-500">
-        Default live checkout · {nowpayments.currencies.join(" / ")} · requires
-        age verification
-        {sessionId ? " · order_id bound to session" : ""}
-      </p>
+      {flags.nowpaymentsEnabled ? (
+        <>
+        <a
+          href={nowUrl}
+          className="flex w-full items-center justify-between rounded-md bg-zinc-100 px-4 py-3 text-sm font-medium text-zinc-900 hover:bg-white"
+          data-order-id={
+            sessionId ? buildEp1NowPaymentsOrderId(sessionId) : undefined
+          }
+        >
+          <span>{nowpayments.label}</span>
+          <span>${nowpayments.priceUsd.toFixed(2)}</span>
+        </a>
+        <p className="text-xs text-zinc-500">
+          Default live checkout · {nowpayments.currencies.join(" / ")} · requires
+          age verification
+          {sessionId ? " · order_id bound to session" : ""}
+        </p>
+        </>
+      ) : null}
 
       {flags.fanvueExperiencesEnabled ? (
         <div className="space-y-2">

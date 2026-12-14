@@ -7,6 +7,7 @@ export const FUNNEL_EVENTS = [
   "name_preview_played",
   "ep1_choice_clicked",
   "turn_3_paywall_hit",
+  "checkout_initiated",
   "checkout_completed",
 ] as const;
 
@@ -17,7 +18,7 @@ export type FunnelEventProps = {
   sessionKey?: string | null;
   choiceId?: string | null;
   sku?: string | null;
-  rail?: "nowpayments" | "fanvue" | string | null;
+  rail?: "nowpayments" | "fanvue" | "2fans" | string | null;
   source?: "client" | "server" | string | null;
   /** Extra non-PII dimensions only. */
   meta?: Record<string, string | number | boolean | null>;
@@ -28,7 +29,10 @@ export type FunnelEventProps = {
  * The public client beacon must reject these so funnel counts and any
  * future Conversions API feed cannot be spoofed.
  */
-export const SERVER_ONLY_FUNNEL_EVENTS = ["checkout_completed"] as const;
+export const SERVER_ONLY_FUNNEL_EVENTS = [
+  "checkout_initiated",
+  "checkout_completed",
+] as const;
 
 export function isServerOnlyFunnelEvent(value: string): boolean {
   return (SERVER_ONLY_FUNNEL_EVENTS as readonly string[]).includes(value);

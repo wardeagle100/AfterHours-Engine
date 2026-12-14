@@ -7,7 +7,7 @@ This is a **new** engine repo. It is separate from `wardeagle100/AfterHours` (re
 ## Stack
 
 - Next.js App Router + TypeScript
-- Postgres (`migrations/001`→`007`; `007` = tease meters + funnel_events)
+- Postgres (`migrations/001`→`008`; `007` = tease meters + funnel_events; `008` = 2fans orders + webhook dedupe)
 - Bunny CDN Advanced Token Auth (path-based HLS directory tokens)
 - Fanvue Experiences + OAuth 2.0 Creator Payments (no Checkout Links)
 - NOWPayments IPN
@@ -23,7 +23,7 @@ See `src/config/compliance.ts` and `src/config/siteConfig.ts`:
 - Zero real-person likenesses / LoRAs / celebs; Elena 100% fictional; characters 25+
 - Consensual romantic-erotic POV only; banned acts + name blocklist
 - US-first; regulated **GB** + 27 US states stamped in middleware
-- Public free = 2-min R-rated intro; **$5.99 NOWPayments = default CTA**; $7.99 Fanvue Experiences
+- Public free = 2-min R-rated intro; **$7.99 2fans card checkout = default CTA** (NOWPayments hidden); $7.99 Fanvue Experiences
 - Fanvue Checkout Links **removed** — OAuth scopes `read:self read:creator read:experience`
 - Crypto unlock requires `age_verified`; 18+ clickwrap before explicit nodes
 - ComplianceFooter: 2257 synthetic exemption + `NEXT_PUBLIC_BUSINESS_ENTITY_NAME` / `NEXT_PUBLIC_REGISTERED_AGENT_ADDRESS`
@@ -46,7 +46,11 @@ npm run dev
 | `src/middleware.ts` | CF + Vercel geo + regulated stamp |
 | `src/config/compliance.ts` | Content bans, name filter, 27-state + GB list |
 | `src/config/siteConfig.ts` | Brand + pricing; Fanvue Experiences (no Checkout Links) |
-| `src/components/checkout/CheckoutCta.tsx` | NOWPayments default CTA + Fanvue Experiences |
+| `src/components/checkout/CheckoutCta.tsx` | Fanvue Experiences (NOWPayments hidden; blocked for US owners) |
+| `src/components/checkout/TwoFansCheckout.tsx` | 2fans $7.99 guest card CTA + "I've Paid" order polling |
+| `src/app/api/checkout/2fans/**` | GET/POST redirect to 2fans (`?m=<32-hex session>`) + `/verify` order lookup |
+| `src/app/api/webhooks/2fans/route.ts` | Signed webhook (`drop.paid` grant, `drop.refunded` revoke); 503 until `TWOFANS_WEBHOOK_SECRET` set |
+| `src/config/legalCopy.ts` | hush412.com compliance bar text + AI/2257, Billing, Terms, Privacy drawers |
 | `src/components/compliance/ComplianceFooter.tsx` | 2257 synthetic exemption + registered agent |
 | `src/components/compliance/StateHealthNotices.tsx` | AL HB164 19px + SAMHSA; TX behind flag |
 | `src/lib/bunnySigner.ts` | Path-based Bunny HLS directory tokens |
@@ -73,6 +77,7 @@ npm run dev
 | `src/lib/funnelAnalytics.ts` | `name_preview_played` / `ep1_choice_clicked` / `turn_3_paywall_hit` / `checkout_completed` |
 | `src/app/api/roleplay/tease` | Grant 3 free turns after Episode 1 name-say |
 | `migrations/007_tease_and_funnel.sql` | tease_granted + funnel_events (no PII) |
+| `migrations/008_2fans_checkout.sql` | twofans_orders + twofans_webhook_events + `checkout_initiated` + entitlements source `2fans` |
 | `src/components/fantasy/FantasyDirectorDrawer.tsx` | Storyboard + from-roleplay + status poll |
 | `src/app/api/webhooks/runpod` | HMAC `sig` callback; storyboard/animate/voice_note; refund on GPU fail |
 | `workers/runpod_fantasy/handler.py` | FLUX schnell + Qwen3-TTS + Wan animate + Bunny HLS |

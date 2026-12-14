@@ -15,11 +15,12 @@ import {
 import { createMemoryCreditStore, grantCredits } from "./credits";
 
 describe("funnel analytics", () => {
-  it("locks the four funnel event names", () => {
+  it("locks the funnel event names", () => {
     assert.deepEqual([...FUNNEL_EVENTS], [
       "name_preview_played",
       "ep1_choice_clicked",
       "turn_3_paywall_hit",
+      "checkout_initiated",
       "checkout_completed",
     ]);
     assert.equal(isFunnelEventName("ep1_choice_clicked"), true);
