@@ -7,6 +7,7 @@ import {
   getLegalDrawer,
 } from "./legalCopy";
 import { siteConfig } from "./siteConfig";
+import { AL_WARNINGS, SAMHSA_PLAIN, stripWarningPrefix } from "./healthNotices";
 
 const flat = (id: Parameters<typeof getLegalDrawer>[0]) =>
   getLegalDrawer(id).sections.flatMap((s) => [s.heading, ...s.body]).join("\n");
@@ -50,5 +51,46 @@ describe("compliance bar + legal drawers", () => {
       [...BRAND.cardDescriptors],
     );
     assert.equal(siteConfig.payments.twofans.priceUsd, BRAND.priceUsd);
+  });
+
+  it("never ships a TBD / placeholder string in any drawer or the bar", () => {
+    const all = [
+      COMPLIANCE_BAR_TEXT,
+      ...LEGAL_DRAWERS.map((d) => flat(d.id)),
+    ].join("\n");
+    assert.doesNotMatch(all, /\bTBD\b/i);
+    assert.doesNotMatch(all, /\[[A-Z0-9 _-]+\]/);
+  });
+
+  it("carries the statutory AL warnings and SAMHSA helpline inside Terms", () => {
+    const text = flat("terms");
+    for (const line of AL_WARNINGS) {
+      assert.ok(text.includes(stripWarningPrefix(line)));
+    }
+    assert.ok(text.includes(SAMHSA_PLAIN));
+    assert.match(text, /1-800-662-HELP/);
+  });
+
+  it("only lists a custodian when one is configured", () => {
+    const keys = [
+      "NEXT_PUBLIC_BUSINESS_ENTITY_NAME",
+      "NEXT_PUBLIC_REGISTERED_AGENT_ADDRESS",
+      "NEXT_PUBLIC_CUSTODIAN_NAME",
+      "NEXT_PUBLIC_CUSTODIAN_ADDRESS",
+      "NEXT_PUBLIC_CUSTODIAN_EMAIL",
+      "NEXT_PUBLIC_CUSTODIAN_PHONE",
+    ];
+    const saved = keys.map((k) => process.env[k]);
+    try {
+      for (const k of keys) delete process.env[k];
+      assert.doesNotMatch(flat("ai-2257"), /Custodian of records|Business entity/i);
+      process.env.NEXT_PUBLIC_CUSTODIAN_NAME = "Records Desk";
+      assert.match(flat("ai-2257"), /Custodian of records: Records Desk/);
+    } finally {
+      keys.forEach((k, i) => {
+        if (saved[i] === undefined) delete process.env[k];
+        else process.env[k] = saved[i];
+      });
+    }
   });
 });

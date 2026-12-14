@@ -3,6 +3,7 @@
 import { CheckoutCta } from "@/components/checkout/CheckoutCta";
 import { TwoFansCheckout } from "@/components/checkout/TwoFansCheckout";
 import { AgeClickwrap } from "@/components/compliance/AgeClickwrap";
+import { Sheet } from "@/components/ui/Sheet";
 import { siteConfig } from "@/config/siteConfig";
 import type { AgeConfirmResult } from "@/lib/ageClient";
 
@@ -31,8 +32,33 @@ type PaywallModalProps = {
   variant?: PaywallVariant;
 };
 
+function Benefit({ children }: { children: React.ReactNode }) {
+  return (
+    <li className="flex items-start gap-3 text-[14px] leading-snug text-[rgba(244,236,228,0.82)]">
+      <svg
+        className="mt-[3px] shrink-0 text-[#e8b87d]"
+        width="14"
+        height="14"
+        viewBox="0 0 14 14"
+        fill="none"
+        aria-hidden
+      >
+        <path
+          d="M2.5 7.4 5.7 10.4 11.6 3.8"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span>{children}</span>
+    </li>
+  );
+}
+
 /**
- * Blurred-glass paywall — stays open across 403 → 402.
+ * Smoked-glass sheet over the stage: age steps, then the $7.99 "Behind the
+ * Door" unlock. Stays open across 403 → 402.
  */
 export function PaywallModal({
   open,
@@ -46,92 +72,111 @@ export function PaywallModal({
   sessionId,
   variant = "episode",
 }: PaywallModalProps) {
-  if (!open) return null;
-
   const showClickwrap =
     reason === "clickwrap" || reason === "age_gate" || !ageClickwrap;
   const isTease = variant === "phone_tease" && reason === "paywall";
+  const isPaywall = reason === "paywall" && ageClickwrap;
+  const turns = siteConfig.roleplay.paidUnlockTurns;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-md sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="paywall-title"
+    <Sheet
+      open={open}
+      onClose={onClose}
+      label={
+        isPaywall ? "Unlock Room 412" : reason === "clickwrap" ? "Confirm your age" : "Age verification"
+      }
+      z={70}
+      maxWidth={440}
+      scrim="light"
     >
-      <div className="ah-glass ah-fade-up w-full max-w-[400px] space-y-4 rounded-3xl p-5 shadow-[0_30px_80px_rgba(0,0,0,0.55)]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.18em] text-[rgba(212,160,90,0.75)]">
-              {reason === "clickwrap"
-                ? "Step 1 · Age"
-                : reason === "age_gate"
-                  ? "Step 2 · Verification"
-                  : isTease
-                    ? "Room 412 · Locked"
-                    : "Step 3 · Unlock"}
-            </p>
-            <h2
-              id="paywall-title"
-              className="mt-1 font-[family-name:var(--font-display)] text-2xl text-[#f7f2ea]"
-            >
-              {reason === "clickwrap"
-                ? "Confirm your age"
-                : reason === "age_gate"
-                  ? "Age verification required"
-                  : isTease
-                    ? "Elena locked her phone"
-                    : "Unlock the rest of Episode 1"}
-            </h2>
-            <p className="mt-1 text-sm text-[rgba(244,240,234,0.5)]">
-              {reason === "clickwrap"
-                ? `Explicit scenes require ${siteConfig.compliance.viewerMinimumAge}+ confirmation.`
-                : reason === "age_gate"
-                  ? "Confirm you are 18 or older to continue. This jurisdiction requires it before explicit scenes."
-                  : isTease
-                    ? "Your three free whispers are spent. Unlock Room 412 access to keep texting — and hear what she almost said."
-                    : "Continue past the R-rated intro with a one-time $7.99 card unlock (guest checkout, no account) or Fanvue Experiences."}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm text-white/40 hover:text-white/80"
-            aria-label="Close"
-          >
-            Close
-          </button>
-        </div>
-
-        {showClickwrap ? (
-          <AgeClickwrap
-            attested={ageClickwrap && reason === "paywall"}
-            onAttest={onAgeClickwrap}
-          />
-        ) : null}
-
-        {reason === "paywall" && ageClickwrap ? (
-          <div className="space-y-3">
-            {ageVerified ? (
-              <p className="text-xs text-emerald-300/90">Age verified.</p>
-            ) : null}
-            <TwoFansCheckout
-              sessionId={sessionId}
-              onUnlocked={(info) => onTwoFansUnlocked?.(info)}
-            />
-            <CheckoutCta sessionId={sessionId} />
-            {SHOW_LOCAL_UNLOCK_STUB ? (
-              <button
-                type="button"
-                onClick={onUnlockStub}
-                className="w-full rounded-2xl border border-white/15 px-4 py-3 text-sm text-white/60 hover:text-white/90"
+      <div className="relative overflow-y-auto px-6 pb-7 pt-2" data-testid="paywall-sheet">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-48"
+          style={{
+            background:
+              "radial-gradient(ellipse 70% 100% at 50% 0%, rgba(217,56,90,0.2), transparent 70%)",
+          }}
+        />
+        <div className="relative space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="hush-eyebrow">
+                {reason === "clickwrap"
+                  ? "Step 1 · Age"
+                  : reason === "age_gate"
+                    ? "Step 2 · Verification"
+                    : isTease
+                      ? "Room 412 · Locked"
+                      : "Step 3 · Unlock"}
+              </p>
+              <h2
+                id="paywall-title"
+                className="hush-display mt-2 text-[2rem] italic leading-[1.05]"
               >
-                {isTease ? "Unlock Room 412 (local)" : "Grant entitlement (local)"}
-              </button>
-            ) : null}
+                {reason === "clickwrap"
+                  ? "Confirm your age"
+                  : reason === "age_gate"
+                    ? "Age verification required"
+                    : isTease
+                      ? "Elena locked her phone"
+                      : "Step Inside Room 412 — Elena is waiting"}
+              </h2>
+              <p className="mt-2 text-[14px] leading-relaxed text-[rgba(244,236,228,0.62)]">
+                {reason === "clickwrap"
+                  ? `Explicit scenes require ${siteConfig.compliance.viewerMinimumAge}+ confirmation.`
+                  : reason === "age_gate"
+                    ? "Confirm you are 18 or older to continue. This jurisdiction requires it before explicit scenes."
+                    : isTease
+                      ? "Your three free whispers are spent. Step inside to keep texting — and hear what she almost said."
+                      : "The door is open a crack. One tap and you’re behind it."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="-mr-2 shrink-0 rounded-full px-3 py-1.5 text-xs uppercase tracking-[0.14em] text-[rgba(244,236,228,0.5)] transition hover:text-[#f6dcb4]"
+              aria-label="Close"
+            >
+              Close
+            </button>
           </div>
-        ) : null}
+
+          {showClickwrap ? (
+            <AgeClickwrap
+              attested={ageClickwrap && reason === "paywall"}
+              onAttest={onAgeClickwrap}
+            />
+          ) : null}
+
+          {isPaywall ? (
+            <div className="space-y-5">
+              <ul className="space-y-2.5">
+                <Benefit>Instant unlock — the rest of Episode 1, uncut, the moment payment clears</Benefit>
+                <Benefit>Room 412 Phone: {turns} messages with Elena, voice notes included</Benefit>
+                <Benefit>One-time ${siteConfig.payments.twofans.priceUsd.toFixed(2)}. No account. No subscription.</Benefit>
+              </ul>
+              {ageVerified ? (
+                <p className="sr-only">Age verified.</p>
+              ) : null}
+              <TwoFansCheckout
+                sessionId={sessionId}
+                onUnlocked={(info) => onTwoFansUnlocked?.(info)}
+              />
+              <CheckoutCta sessionId={sessionId} />
+              {SHOW_LOCAL_UNLOCK_STUB ? (
+                <button
+                  type="button"
+                  onClick={onUnlockStub}
+                  className="w-full rounded-full border border-dashed border-white/15 px-4 py-2 text-xs text-white/40 hover:text-white/80"
+                >
+                  {isTease ? "Unlock Room 412 (local)" : "Grant entitlement (local)"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </Sheet>
   );
 }

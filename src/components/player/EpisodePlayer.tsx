@@ -1,8 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  useAnimationControls,
+  type Variants,
+} from "framer-motion";
 import type Hls from "hls.js";
 import { PaywallModal, type PaywallReason } from "./PaywallModal";
+import { MidnightDropsForm } from "@/components/ui/MidnightDrops";
+import { DoorReveal } from "@/components/ui/DoorReveal";
+import { voiceBus } from "@/lib/voiceBus";
 import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
 import { inWorldError } from "@/lib/inWorldCopy";
 import { confirmAge, type AgeConfirmResult } from "@/lib/ageClient";
@@ -28,8 +38,6 @@ type EpisodePlayerProps = {
   sessionId: string;
   slug?: string;
   displayName: string;
-  onOpenRoleplay: () => void;
-  onOpenFantasy: () => void;
 };
 
 type SessionSnapshot = {
@@ -67,17 +75,50 @@ function normalizeGateReason(
   return null;
 }
 
+const choiceList: Variants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { staggerChildren: 0.1, delayChildren: 0.12 } },
+};
+
+const choiceItem: Variants = {
+  hidden: { opacity: 0, y: 30, scale: 0.97 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { type: "spring", stiffness: 320, damping: 24 },
+  },
+};
+
+/** Resolves when playback finishes (or fails / can't start / times out). */
+function playToEnd(audio: HTMLAudioElement, timeoutMs = 20_000): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      audio.removeEventListener("ended", finish);
+      audio.removeEventListener("error", finish);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    audio.addEventListener("ended", finish);
+    audio.addEventListener("error", finish);
+    audio.play().catch(finish);
+  });
+}
+
 /**
- * Cinema EpisodePlayer — native controls hidden; BAR INTRO full-bleed;
- * Order a drink / Take the key slide up over final ~2s; rain_bar_loop under video.
- * HLS / Bunny token path preserved via signed hlsUrl from playback API.
+ * Cinema EpisodePlayer — native controls hidden; the video frame is clear glass
+ * over the living stage until a picture is actually live. Choices rise in over
+ * the final ~2s; rain_bar_loop sits under the video. HLS / Bunny token path
+ * preserved via signed hlsUrl from the playback API.
  */
 export function EpisodePlayer({
   sessionId,
   slug = "room-412-ep-1",
   displayName,
-  onOpenRoleplay,
-  onOpenFantasy,
 }: EpisodePlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -97,13 +138,14 @@ export function EpisodePlayer({
   const [error, setError] = useState<string | null>(null);
   const [showEndChoices, setShowEndChoices] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [live, setLive] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const sceneControls = useAnimationControls();
   const [paywall, setPaywall] = useState<{
     open: boolean;
     reason: PaywallReason;
     pendingNodeId?: string;
   }>({ open: false, reason: "paywall" });
-
-  const isBarIntro = node?.id === "bar_intro";
 
   function openGate(reason: PaywallReason, pendingNodeId?: string) {
     setPaywall({
@@ -123,6 +165,7 @@ export function EpisodePlayer({
   async function loadNode(nodeId?: string) {
     setError(null);
     setShowEndChoices(false);
+    setLive(false);
     setStatus("Fetching playback…");
     const qs = new URLSearchParams({
       slug,
@@ -157,6 +200,11 @@ export function EpisodePlayer({
     if (data.session) setSession(data.session);
     setNode(data.node ?? null);
     firedCues.current.clear();
+    void sceneControls.start({
+      opacity: [0, 1],
+      scale: [1.03, 1],
+      transition: { duration: 0.95, ease: [0.22, 1, 0.36, 1] },
+    });
     setStatus(data.node?.title ?? "Ready");
   }
 
@@ -243,7 +291,7 @@ export function EpisodePlayer({
 
   // Scaffold fallback: if media never reports duration, reveal choices.
   useEffect(() => {
-    if (!node?.choices?.length) return;
+    if (!node) return;
     const handle = window.setTimeout(() => {
       const video = videoRef.current;
       if (!video) {
@@ -255,7 +303,7 @@ export function EpisodePlayer({
       }
     }, 12_000);
     return () => window.clearTimeout(handle);
-  }, [node?.id, node?.choices?.length]);
+  }, [node]);
 
   // Splice cues + end-choice window (~final 2s) + name-say → 3-turn tease.
   useEffect(() => {
@@ -289,6 +337,8 @@ export function EpisodePlayer({
     };
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
+    const onPicture = () => setLive(video.videoWidth > 0 && video.readyState >= 2);
+    const onEmptied = () => setLive(false);
 
     async function grantTeaseAfterNameSay() {
       try {
@@ -309,7 +359,13 @@ export function EpisodePlayer({
     video.addEventListener("ended", onEnded);
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
+    video.addEventListener("loadeddata", onPicture);
+    video.addEventListener("playing", onPicture);
+    video.addEventListener("emptied", onEmptied);
     return () => {
+      video.removeEventListener("loadeddata", onPicture);
+      video.removeEventListener("playing", onPicture);
+      video.removeEventListener("emptied", onEmptied);
       video.removeEventListener("timeupdate", onTime);
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("play", onPlay);
@@ -326,7 +382,9 @@ export function EpisodePlayer({
       for (const url of [prefixUrl, nameUrl, suffixUrl]) {
         const audio = new Audio(url);
         audio.volume = 0.85;
-        await audio.play().catch(() => undefined);
+        const untrack = voiceBus.track(audio);
+        await playToEnd(audio);
+        untrack();
       }
     } catch {
       /* CDN stems may be missing in scaffold */
@@ -429,141 +487,167 @@ export function EpisodePlayer({
 
   const endChoicesVisible =
     showEndChoices && Boolean(node?.choices?.length);
+  const completionVisible =
+    showEndChoices && Boolean(node) && !node?.choices?.length;
+  const chapter = node?.title ?? status;
 
   return (
-    <section className="flex flex-1 flex-col gap-3">
-      {!isBarIntro ? (
-        <div className="space-y-1 pr-2">
-          <p className="text-[10px] uppercase tracking-[0.22em] text-[rgba(212,160,90,0.65)]">
-            Now playing
-          </p>
-          <h2 className="font-[family-name:var(--font-display)] text-2xl leading-tight text-[#f7f2ea]">
+    <MotionConfig reducedMotion="user">
+      <section className="flex flex-1 flex-col gap-4">
+        <header className="space-y-1.5 px-1">
+          <p className="hush-eyebrow">Hush 412 · Episode 1</p>
+          <h2 className="hush-display text-[2.1rem] italic leading-[1.02]">
             {episodeTitle}
           </h2>
-          <p className="text-sm text-[rgba(244,240,234,0.5)]">
+          <p className="text-[13px] text-[rgba(244,236,228,0.5)]">
             Hi {displayName}
-            <span className="mx-1.5 text-white/20">·</span>
-            {node?.title ?? status}
+            <span className="mx-2 text-[rgba(232,184,125,0.4)]">·</span>
+            {chapter}
           </p>
-        </div>
-      ) : null}
+        </header>
 
-      <div
-        className={`ah-video-frame ${isBarIntro ? "ah-video-frame--cinema" : ""}`}
-      >
-        <video
-          ref={videoRef}
-          className="bg-black"
-          playsInline
-          poster=""
-          // Cinema: hide native scrubber / volume / download menu
-          controls={false}
-          controlsList="nodownload noplaybackrate noremoteplayback"
-          disablePictureInPicture
-          onClick={togglePlay}
-        />
-
-        {/* Soft brand mark for BAR INTRO full-bleed */}
-        {isBarIntro ? (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/55 via-black/15 to-transparent px-4 pb-16 pt-4">
-            <p className="text-[10px] uppercase tracking-[0.28em] text-[rgba(212,160,90,0.8)]">
-              AfterHours
-            </p>
-            <p className="mt-1 font-[family-name:var(--font-display)] text-2xl text-[#f7f2ea]">
-              {episodeTitle}
-            </p>
-            <p className="mt-0.5 text-xs text-white/45">
-              Hi {displayName} · hotel bar
-            </p>
-          </div>
-        ) : null}
-
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/75 to-transparent" />
-
-        {/* Tap-to-play affordance when paused */}
-        {!playing && !endChoicesVisible ? (
-          <button
-            type="button"
-            className="absolute inset-0 z-20 flex items-center justify-center bg-black/25"
-            onClick={togglePlay}
-            aria-label="Play"
+        <div className="ah-video-frame mx-auto" data-live={live}>
+          <motion.div
+            className="absolute inset-0"
+            animate={sceneControls}
+            initial={false}
           >
-            <span className="flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md">
-              ▶
-            </span>
-          </button>
-        ) : null}
+            <video
+              ref={videoRef}
+              data-live={live}
+              playsInline
+              poster=""
+              controls={false}
+              controlsList="nodownload noplaybackrate noremoteplayback"
+              disablePictureInPicture
+              onClick={togglePlay}
+            />
+          </motion.div>
 
-        {/* Order a drink / Take the key — slide up over final ~2s */}
-        {node?.choices?.length ? (
           <div
-            className={`ah-choice-sheet ${endChoicesVisible ? "ah-choice-sheet--open" : ""}`}
-            aria-hidden={!endChoicesVisible}
-          >
-            <p className="mb-2 text-[10px] uppercase tracking-[0.2em] text-[rgba(212,160,90,0.75)]">
-              Your move
-            </p>
-            <div className="flex flex-col gap-2">
-              {node.choices.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  disabled={!endChoicesVisible}
-                  onClick={() => void choose(c.id)}
-                  className="rounded-2xl border border-white/15 bg-black/55 px-4 py-3.5 text-left text-sm font-medium text-[#f4f0ea] backdrop-blur-md transition hover:border-[rgba(212,160,90,0.45)] hover:bg-black/70"
-                >
-                  {c.label}
-                </button>
-              ))}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-40 transition-opacity duration-700"
+            style={{
+              opacity: live ? 1 : 0.55,
+              background:
+                "linear-gradient(to top, rgba(6,4,8,0.82), transparent)",
+            }}
+          />
+
+          {!live && node ? (
+            <div className="pointer-events-none absolute inset-x-5 top-6 z-10 text-center">
+              <p className="hush-eyebrow">Now entering</p>
+              <p className="hush-display mt-1.5 text-[1.6rem] italic leading-tight">
+                {node.title}
+              </p>
             </div>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
 
-      {error ? <p className="text-sm text-rose-300">{error}</p> : null}
+          {!playing && !endChoicesVisible && !completionVisible ? (
+            <button
+              type="button"
+              className="group absolute inset-0 z-20 flex items-center justify-center"
+              onClick={togglePlay}
+              aria-label="Play"
+            >
+              <span className="hush-glass hush-beam flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-full transition group-hover:scale-105 group-active:scale-95">
+                <svg width="22" height="24" viewBox="0 0 22 24" fill="none" aria-hidden>
+                  <path d="M4 2.6v18.8a1 1 0 0 0 1.5.86l15-9.4a1 1 0 0 0 0-1.72l-15-9.4A1 1 0 0 0 4 2.6Z" fill="#f6dcb4" />
+                </svg>
+              </span>
+            </button>
+          ) : null}
 
-      {!isBarIntro && node && !node.choices?.length ? (
-        <p className="text-sm text-[rgba(244,240,234,0.4)]">
-          End of seeded Episode 1 graph for this branch.
-        </p>
-      ) : null}
+          <AnimatePresence>
+            {endChoicesVisible && node ? (
+              <motion.div
+                key={`choices-${node.id}`}
+                className="absolute inset-x-0 bottom-0 z-30 px-4 pb-24 pt-28"
+                style={{
+                  background:
+                    "linear-gradient(to top, rgba(6,3,8,0.94) 20%, rgba(6,3,8,0.6) 65%, transparent)",
+                }}
+                variants={choiceList}
+                initial="hidden"
+                animate="show"
+                exit={{ opacity: 0, transition: { duration: 0.25 } }}
+                data-testid="choice-sheet"
+              >
+                <motion.p
+                  variants={choiceItem}
+                  className="hush-eyebrow mb-3 text-center"
+                >
+                  Your Move
+                </motion.p>
+                <div className="flex flex-col gap-2.5">
+                  {node.choices.map((c) => (
+                    <motion.button
+                      key={c.id}
+                      type="button"
+                      variants={choiceItem}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => void choose(c.id)}
+                      className="hush-choice hush-beam"
+                    >
+                      {c.label}
+                    </motion.button>
+                  ))}
+                </div>
+              </motion.div>
+            ) : null}
 
-      <div className="mt-1 flex gap-2">
-        <button
-          type="button"
-          onClick={onOpenRoleplay}
-          className="ah-hud-pill flex-1 justify-center"
-        >
-          Room 412 Phone
-        </button>
-        <button
-          type="button"
-          onClick={onOpenFantasy}
-          className="ah-hud-pill flex-1 justify-center"
-        >
-          Direct Fantasy
-        </button>
-      </div>
+            {completionVisible ? (
+              <motion.div
+                key="completion"
+                className="absolute inset-x-0 bottom-0 z-30 px-4 pb-24 pt-24"
+                style={{
+                  background:
+                    "linear-gradient(to top, rgba(6,3,8,0.95) 30%, transparent)",
+                }}
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 260, damping: 26 }}
+                data-testid="episode-complete"
+              >
+                <div className="hush-glass rounded-2xl p-4">
+                  <p className="hush-eyebrow">Tonight’s door closes</p>
+                  <p className="hush-display mt-1 text-[1.5rem] italic leading-tight">
+                    More at midnight
+                  </p>
+                  <p className="mb-3 mt-1 text-[13px] leading-relaxed text-[rgba(244,236,228,0.6)]">
+                    The next drop opens Tuesday. Leave a way to reach you and
+                    Elena will find you first.
+                  </p>
+                  <MidnightDropsForm sessionId={sessionId} compact />
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </div>
 
-      <PaywallModal
-        open={paywall.open}
-        reason={paywall.reason}
-        sessionId={sessionId}
-        onClose={() => setPaywall((p) => ({ ...p, open: false }))}
-        ageClickwrap={session.ageClickwrap}
-        ageVerified={session.ageVerified}
-        onAgeClickwrap={handleAgeConfirm}
-        onUnlockStub={() => {
-          void (async () => {
-            await patchSession({ ageClickwrap: true, hasEntitlement: true });
-            await confirmAge(sessionId);
-            await clearGateAndRetry({});
-          })();
-        }}
-        onTwoFansUnlocked={() => {
-          void clearGateAndRetry({});
-        }}
-      />
-    </section>
+        {error ? <p className="text-sm text-[#ff8fa5]">{error}</p> : null}
+
+        <PaywallModal
+          open={paywall.open}
+          reason={paywall.reason}
+          sessionId={sessionId}
+          onClose={() => setPaywall((p) => ({ ...p, open: false }))}
+          ageClickwrap={session.ageClickwrap}
+          ageVerified={session.ageVerified}
+          onAgeClickwrap={handleAgeConfirm}
+          onUnlockStub={() => {
+            void (async () => {
+              await patchSession({ ageClickwrap: true, hasEntitlement: true });
+              await confirmAge(sessionId);
+              await clearGateAndRetry({});
+            })();
+          }}
+          onTwoFansUnlocked={() => {
+            setReveal(true);
+            void clearGateAndRetry({});
+          }}
+        />
+        <DoorReveal show={reveal} onDone={() => setReveal(false)} />
+      </section>
+    </MotionConfig>
   );
 }

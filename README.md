@@ -1,6 +1,6 @@
 # afterhours-engine
 
-Compliance-hardened Next.js scaffold for **AfterHours** / **Room 412** / **Elena**.
+Compliance-hardened Next.js scaffold for **Hush 412** / **Room 412** / **Elena**.
 
 This is a **new** engine repo. It is separate from `wardeagle100/AfterHours` (reference only) and must **not** touch `wardeagle100/AmazingBot`.
 
@@ -26,7 +26,7 @@ See `src/config/compliance.ts` and `src/config/siteConfig.ts`:
 - Public free = 2-min R-rated intro; **$7.99 2fans card checkout = default CTA** (NOWPayments hidden); $7.99 Fanvue Experiences
 - Fanvue Checkout Links **removed** — OAuth scopes `read:self read:creator read:experience`
 - Crypto unlock requires `age_verified`; 18+ clickwrap before explicit nodes
-- ComplianceFooter: 2257 synthetic exemption + `NEXT_PUBLIC_BUSINESS_ENTITY_NAME` / `NEXT_PUBLIC_REGISTERED_AGENT_ADDRESS`
+- Compliance bar + Terms / AI & 2257 drawers; business entity / custodian rows render only when `NEXT_PUBLIC_BUSINESS_ENTITY_NAME` / `NEXT_PUBLIC_REGISTERED_AGENT_ADDRESS` / `NEXT_PUBLIC_CUSTODIAN_*` are set
 - Zero gov-ID / PII retention (only `age_verified` + `age_verification_provider`)
 
 ## Scripts
@@ -51,8 +51,9 @@ npm run dev
 | `src/app/api/checkout/2fans/**` | GET/POST redirect to 2fans (`?m=<32-hex session>`) + `/verify` order lookup |
 | `src/app/api/webhooks/2fans/route.ts` | Signed webhook (`drop.paid` grant, `drop.refunded` revoke); 503 until `TWOFANS_WEBHOOK_SECRET` set |
 | `src/config/legalCopy.ts` | hush412.com compliance bar text + AI/2257, Billing, Terms, Privacy drawers |
-| `src/components/compliance/ComplianceFooter.tsx` | 2257 synthetic exemption + registered agent |
-| `src/components/compliance/StateHealthNotices.tsx` | AL HB164 19px + SAMHSA; TX behind flag |
+| `src/components/compliance/{SiteFooter,ComplianceBar,LegalDrawer}.tsx` | Compact 18+/AI/2257 bar + legal drawers (no placeholder text) |
+| `src/components/stage/*` | Fixed Velvet Noir stage: backlit silhouette, embers, voice aura |
+| `src/components/compliance/StateHealthNotices.tsx` | AL HB164 19px + SAMHSA, rendered for regulated geos only; TX behind flag |
 | `src/lib/bunnySigner.ts` | Path-based Bunny HLS directory tokens |
 | `src/lib/fanvueAuth.ts` | OAuth 2.0 auth-code + PKCE |
 | `src/lib/fanvueExperienceBridge.ts` | purchase-request postMessage (UI-only result) |

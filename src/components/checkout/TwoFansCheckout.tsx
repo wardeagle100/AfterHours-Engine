@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PaymentBadges } from "@/components/ui/PaymentBadges";
 import { siteConfig } from "@/config/siteConfig";
 import { sessionIdToExternalRef } from "@/lib/twofansRef";
 
@@ -72,7 +73,7 @@ export function TwoFansCheckout({ sessionId, onUnlocked }: TwoFansCheckoutProps)
             /* storage unavailable */
           }
           setPhase("idle");
-          setMessage("Unlocked. Welcome back to Room 412.");
+          setMessage("Unlocked. Welcome in.");
           onUnlockedRef.current({ turnsRemaining: data.turnsRemaining ?? null });
           return true;
         }
@@ -122,7 +123,7 @@ export function TwoFansCheckout({ sessionId, onUnlocked }: TwoFansCheckoutProps)
       if (attempts.current >= POLL_MAX_ATTEMPTS) {
         setPhase("pending");
         setMessage(
-          "Still waiting on your payment. Press “I've Paid” once the 2fans page confirms it.",
+          "Still waiting on your payment. Press “I’ve Paid” once the 2fans page confirms it.",
         );
         return;
       }
@@ -175,7 +176,7 @@ export function TwoFansCheckout({ sessionId, onUnlocked }: TwoFansCheckoutProps)
 
   if (!validSession) {
     return (
-      <p className="text-sm text-white/50">
+      <p className="text-sm text-[rgba(244,236,228,0.55)]">
         Start a session first to unlock Room 412.
       </p>
     );
@@ -185,26 +186,26 @@ export function TwoFansCheckout({ sessionId, onUnlocked }: TwoFansCheckoutProps)
   const busy = phase === "checking";
 
   return (
-    <div className="space-y-2" data-testid="twofans-checkout">
+    <div className="space-y-3" data-testid="twofans-checkout">
       <a
         href={href}
         target="_blank"
         rel="noopener"
         onClick={onPayClick}
-        className="flex w-full items-center justify-between rounded-2xl bg-gradient-to-r from-[#8f2e2e] to-[#c43c3c] px-4 py-3 text-sm font-medium text-white shadow-[0_12px_36px_rgba(196,60,60,0.3)] hover:brightness-110"
+        className="hush-btn hush-btn--primary hush-beam w-full py-4 text-[0.95rem]"
       >
-        <span>{twofans.label} · Pay by card</span>
-        <span>${twofans.priceUsd.toFixed(2)}</span>
+        Unlock {twofans.label.replace(/^Unlock\s+/i, "")} — ${twofans.priceUsd.toFixed(2)}
       </a>
+      <PaymentBadges />
       <button
         type="button"
         onClick={() => void verifyOnce(true)}
         disabled={busy}
-        className="w-full rounded-2xl border border-[rgba(212,160,90,0.45)] bg-[rgba(212,160,90,0.1)] px-4 py-3 text-sm text-[#f4e4c4] hover:border-[rgba(212,160,90,0.7)] disabled:opacity-50"
+        className="mx-auto block rounded-full px-4 py-2 text-[13px] text-[rgba(246,220,180,0.78)] underline decoration-[rgba(232,184,125,0.3)] underline-offset-4 transition hover:text-[#f6dcb4] disabled:opacity-50"
       >
-        {busy ? "Checking payment…" : "I've Paid - Unlock Room 412"}
+        {busy ? "Checking payment…" : "I’ve Paid — Unlock Now"}
       </button>
-      <p className="text-[11px] leading-snug text-white/40">
+      <p className="text-center text-[11px] leading-snug text-[rgba(244,236,228,0.42)]">
         One-time ${twofans.priceUsd.toFixed(2)} guest checkout on 2fans. No
         account, no subscription. Charges may appear as{" "}
         {twofans.cardDescriptors.join(" or ")}.
@@ -212,7 +213,7 @@ export function TwoFansCheckout({ sessionId, onUnlocked }: TwoFansCheckoutProps)
       {message ? (
         <p
           role="status"
-          className={`text-xs ${phase === "error" || phase === "refunded" ? "text-rose-300" : "text-emerald-300/90"}`}
+          className={`text-center text-xs ${phase === "error" || phase === "refunded" ? "text-[#ff8fa5]" : "text-[rgba(232,184,125,0.9)]"}`}
         >
           {message}
         </p>

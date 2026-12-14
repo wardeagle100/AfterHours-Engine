@@ -1,5 +1,5 @@
 /**
- * Central brand + pricing SKUs for AfterHours / Room 412 / Elena.
+ * Central brand + pricing SKUs for Hush 412 / Room 412 / Elena.
  * Keep studio, series, character, and price strings here — nowhere else.
  *
  * Payments: 2fans guest card checkout ($7.99) is the default live web CTA;
@@ -9,9 +9,9 @@
 
 export const siteConfig = {
   studio: {
-    name: "AfterHours",
-    tagline: "Interactive adult series",
-    legalName: "AfterHours",
+    name: "Hush 412",
+    tagline: "Behind the Door",
+    legalName: "Hush 412",
   },
   series: {
     id: "room-412",

@@ -20,7 +20,7 @@ export function AgeClickwrap({ attested, onAttest }: AgeClickwrapProps) {
 
   if (attested) {
     return (
-      <p className="text-sm text-emerald-300/90">
+      <p className="text-sm text-[rgba(232,184,125,0.9)]">
         Age confirmed ({siteConfig.compliance.viewerMinimumAge}+).
       </p>
     );
@@ -41,8 +41,8 @@ export function AgeClickwrap({ attested, onAttest }: AgeClickwrapProps) {
   }
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-black/35 p-4">
-      <p className="mb-3 text-sm text-[rgba(244,240,234,0.7)]">
+    <div className="rounded-2xl border border-[rgba(232,184,125,0.16)] bg-[rgba(6,3,8,0.5)] p-4">
+      <p className="mb-3 text-sm leading-relaxed text-[rgba(244,236,228,0.72)]">
         You must confirm you are {siteConfig.compliance.viewerMinimumAge} years
         of age or older before viewing explicit scenes.
       </p>
@@ -52,12 +52,12 @@ export function AgeClickwrap({ attested, onAttest }: AgeClickwrapProps) {
         disabled={busy}
         aria-busy={busy}
         data-testid="age-confirm"
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f4f0ea] px-4 py-2.5 text-sm font-medium text-[#121014] hover:bg-white disabled:cursor-wait disabled:opacity-80"
+        className="hush-btn hush-btn--primary hush-beam w-full disabled:cursor-wait"
       >
         {busy ? (
           <>
             <span
-              className="h-4 w-4 animate-spin rounded-full border-2 border-[#121014]/25 border-t-[#121014]"
+              className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
               aria-hidden
             />
             Confirming…
@@ -67,7 +67,7 @@ export function AgeClickwrap({ attested, onAttest }: AgeClickwrapProps) {
         )}
       </button>
       {error ? (
-        <p role="alert" className="mt-3 text-sm text-rose-300">
+        <p role="alert" className="mt-3 text-sm text-[#ff8fa5]">
           {error}
         </p>
       ) : null}

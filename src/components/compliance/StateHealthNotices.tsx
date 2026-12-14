@@ -1,108 +1,121 @@
+"use client";
+
 import { isTxHealthWarningsEnabled } from "@/config/compliance";
+import {
+  AL_WARNINGS,
+  SAMHSA_FOOTER,
+  TX_WARNINGS,
+} from "@/config/healthNotices";
+import { useViewerGeo } from "@/lib/geoContext";
 
 /** 14pt ≈ 18.67px; use 19px to meet statutory minimum conspicuously. */
 const NOTICE_FONT_PX = 19;
-
-const AL_WARNINGS = [
-  "ALABAMA HEALTH AND HUMAN SERVICES WARNING: Pornography is potentially biologically addictive, is proven to harm human brain development, desensitizes brain reward circuits, increases conditioned responses, and weakens brain function.",
-  "ALABAMA HEALTH AND HUMAN SERVICES WARNING: Exposure to this content is associated with low self-esteem and body image, eating disorders, impaired brain development, and other emotional and mental illnesses.",
-  "ALABAMA HEALTH AND HUMAN SERVICES WARNING: Pornography increases the demand for prostitution, child exploitation, and child pornography.",
-] as const;
-
-const TX_WARNINGS = [
-  "TEXAS HEALTH AND HUMAN SERVICES WARNING: Pornography is potentially biologically addictive, is proven to harm human brain development, desensitizes brain reward circuits, increases conditioned responses, and weakens brain function.",
-  "TEXAS HEALTH AND HUMAN SERVICES WARNING: Exposure to this content is associated with low self-esteem and body image, eating disorders, impaired brain development, and other emotional and mental illnesses.",
-  "TEXAS HEALTH AND HUMAN SERVICES WARNING: Pornography increases the demand for prostitution, child exploitation, and child pornography.",
-] as const;
-
-const SAMHSA_FOOTER = [
-  "U.S. SUBSTANCE ABUSE AND MENTAL HEALTH SERVICES ADMINISTRATION HELPLINE:",
-  "1-800-662-HELP (4357)",
-  "THIS HELPLINE IS A FREE, CONFIDENTIAL INFORMATION SERVICE (IN ENGLISH OR SPANISH) OPEN 24 HOURS PER DAY, FOR INDIVIDUALS AND FAMILY MEMBERS FACING MENTAL HEALTH OR SUBSTANCE USE DISORDERS. THE SERVICE PROVIDES REFERRAL TO LOCAL TREATMENT FACILITIES, SUPPORT GROUPS, AND COMMUNITY-BASED ORGANIZATIONS.",
-] as const;
 
 function normalizeState(region?: string | null): string {
   return (region ?? "").toUpperCase().replace(/^US-/, "");
 }
 
-export type StateHealthNoticesProps = {
-  /** ISO region / state code, e.g. AL or TX (from middleware geo). */
-  region?: string | null;
-  /** When true, show landing-page health warnings for the matched state. */
-  isLandingPage?: boolean;
-  /** Force SAMHSA block (AL HB164 every-page requirement). */
-  showSamhsa?: boolean;
+export type NoticePlan = {
+  alLanding: boolean;
+  txLanding: boolean;
+  samhsa: boolean;
 };
 
 /**
- * AL HB164: three health warnings on landing (19px) + SAMHSA on every page.
- * TX HB1181-style warnings: gated by NEXT_PUBLIC_ENABLE_TX_HEALTH_WARNINGS
- * (default false).
+ * Which statutory notices a visitor must see. Non-regulated visitors see none
+ * (the same copy lives in the Terms / AI & 2257 drawers for everyone).
+ * AL HB164: three warnings on landing + SAMHSA on every page.
+ * TX: warnings behind NEXT_PUBLIC_ENABLE_TX_HEALTH_WARNINGS (default off).
+ * Other regulated US states keep the SAMHSA footer (hard lock).
  */
-export function StateHealthNotices({
-  region,
-  isLandingPage = false,
-  showSamhsa,
-}: StateHealthNoticesProps) {
-  const state = normalizeState(region);
-  const showAlLanding = isLandingPage && state === "AL";
-  const showTxLanding =
-    isLandingPage && state === "TX" && isTxHealthWarningsEnabled();
-  const includeSamhsa =
-    showSamhsa === true ||
-    state === "AL" ||
-    (state === "TX" && isTxHealthWarningsEnabled());
-
-  const style = { fontSize: `${NOTICE_FONT_PX}px` } as const;
-
-  if (!showAlLanding && !showTxLanding && !includeSamhsa) {
-    return null;
+export function planNotices(input: {
+  country?: string | null;
+  region?: string | null;
+  regulated: boolean;
+  isLandingPage?: boolean;
+  forceSamhsa?: boolean;
+}): NoticePlan {
+  if (!input.regulated && !input.forceSamhsa) {
+    return { alLanding: false, txLanding: false, samhsa: false };
   }
+  const state = normalizeState(input.region);
+  const isUs = (input.country ?? "US").toUpperCase() === "US";
+  const txOn = isTxHealthWarningsEnabled();
+  return {
+    alLanding: Boolean(input.isLandingPage) && state === "AL",
+    txLanding: Boolean(input.isLandingPage) && state === "TX" && txOn,
+    samhsa:
+      Boolean(input.forceSamhsa) ||
+      state === "AL" ||
+      (state === "TX" && txOn) ||
+      (isUs && input.regulated),
+  };
+}
 
+const noticeStyle = { fontSize: `${NOTICE_FONT_PX}px` } as const;
+
+function Warnings({ lines }: { lines: readonly string[] }) {
   return (
-    <div className="space-y-4 text-zinc-400" style={style}>
-      {showAlLanding
-        ? AL_WARNINGS.map((text) => (
-            <p key={text} className="leading-snug">
-              {text}
-            </p>
-          ))
-        : null}
+    <>
+      {lines.map((text) => (
+        <p key={text} className="leading-snug">
+          {text}
+        </p>
+      ))}
+    </>
+  );
+}
 
-      {showTxLanding
-        ? TX_WARNINGS.map((text) => (
-            <p key={text} className="leading-snug">
-              {text}
-            </p>
-          ))
-        : null}
-
-      {includeSamhsa ? (
-        <div className="space-y-1 border-t border-zinc-800 pt-4">
-          {SAMHSA_FOOTER.map((line) => (
-            <p key={line} className="leading-snug">
-              {line}
-            </p>
-          ))}
-        </div>
-      ) : null}
+/** SAMHSA helpline block (statutory copy, 19px). */
+export function SamhsaHelplineNotice() {
+  return (
+    <div className="space-y-1.5 text-[rgba(244,236,228,0.82)]" style={noticeStyle}>
+      <Warnings lines={SAMHSA_FOOTER} />
     </div>
   );
 }
 
-/** SAMHSA-only block for site-wide footer (AL HB164 every-page requirement). */
-export function SamhsaHelplineNotice() {
+/**
+ * Regulated-geo notices. `landing` renders on the entrance (AL/TX warnings);
+ * `footer` renders the helpline block. Renders nothing for other visitors.
+ */
+export function RegulatedNotices({
+  variant,
+}: {
+  variant: "landing" | "footer";
+}) {
+  const geo = useViewerGeo();
+  const plan = planNotices({
+    country: geo.country,
+    region: geo.region,
+    regulated: geo.regulated,
+    isLandingPage: variant === "landing",
+  });
+
+  if (variant === "landing") {
+    if (!plan.alLanding && !plan.txLanding) return null;
+    return (
+      <aside
+        aria-label="Health notice"
+        data-testid="regulated-landing-notice"
+        className="hush-glass space-y-3 rounded-2xl p-4 text-[rgba(244,236,228,0.82)]"
+        style={noticeStyle}
+      >
+        {plan.alLanding ? <Warnings lines={AL_WARNINGS} /> : null}
+        {plan.txLanding ? <Warnings lines={TX_WARNINGS} /> : null}
+      </aside>
+    );
+  }
+
+  if (!plan.samhsa) return null;
   return (
-    <div
-      className="space-y-1 text-zinc-500"
-      style={{ fontSize: `${NOTICE_FONT_PX}px` }}
+    <section
+      aria-label="Helpline"
+      data-testid="regulated-footer-notice"
+      className="border-t border-[rgba(232,184,125,0.14)] pt-5"
     >
-      {SAMHSA_FOOTER.map((line) => (
-        <p key={line} className="leading-snug">
-          {line}
-        </p>
-      ))}
-    </div>
+      <SamhsaHelplineNotice />
+    </section>
   );
 }
 

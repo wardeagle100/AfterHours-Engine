@@ -18,7 +18,7 @@ type CheckoutCtaProps = {
  */
 export function CheckoutCta({ sessionId }: CheckoutCtaProps) {
   const flags = getCheckoutFlags();
-  const { nowpayments, fanvue, intro } = siteConfig.pricing.episode1;
+  const { nowpayments, fanvue } = siteConfig.pricing.episode1;
   const baseNowUrl = process.env.NEXT_PUBLIC_NOWPAYMENTS_CHECKOUT_URL_EP1
     ?? process.env.NOWPAYMENTS_CHECKOUT_URL_EP1
     ?? "#nowpayments";
@@ -32,45 +32,29 @@ export function CheckoutCta({ sessionId }: CheckoutCtaProps) {
     ?? process.env.FANVUE_CREATOR_PROFILE_URL
     ?? "/api/auth/fanvue";
 
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-zinc-400">{intro.label}</p>
+  if (!flags.nowpaymentsEnabled && !flags.fanvueExperiencesEnabled) return null;
 
+  return (
+    <div className="space-y-2 border-t border-[rgba(232,184,125,0.12)] pt-3 text-center">
       {flags.nowpaymentsEnabled ? (
-        <>
         <a
           href={nowUrl}
-          className="flex w-full items-center justify-between rounded-md bg-zinc-100 px-4 py-3 text-sm font-medium text-zinc-900 hover:bg-white"
+          className="block text-[12.5px] text-[rgba(246,220,180,0.7)] underline decoration-[rgba(232,184,125,0.25)] underline-offset-4 hover:text-[#f6dcb4]"
           data-order-id={
             sessionId ? buildEp1NowPaymentsOrderId(sessionId) : undefined
           }
         >
-          <span>{nowpayments.label}</span>
-          <span>${nowpayments.priceUsd.toFixed(2)}</span>
+          {nowpayments.label} · ${nowpayments.priceUsd.toFixed(2)}
         </a>
-        <p className="text-xs text-zinc-500">
-          Default live checkout · {nowpayments.currencies.join(" / ")} · requires
-          age verification
-          {sessionId ? " · order_id bound to session" : ""}
-        </p>
-        </>
       ) : null}
 
       {flags.fanvueExperiencesEnabled ? (
-        <div className="space-y-2">
-          <a
-            href={creatorUrl}
-            className="flex w-full items-center justify-between rounded-md border border-zinc-600 px-4 py-3 text-sm font-medium text-zinc-100 hover:border-zinc-400"
-          >
-            <span>{fanvue.label}</span>
-            <span>${fanvue.priceUsd.toFixed(2)}</span>
-          </a>
-          <p className="text-xs text-zinc-500">
-            Fanvue Experiences + OAuth Creator Payments. Purchase bridge uses
-            clientReferenceId=session_id; entitlements grant only on signed
-            webhooks (never from purchaseResult UI).
-          </p>
-        </div>
+        <a
+          href={creatorUrl}
+          className="block text-[12.5px] text-[rgba(246,220,180,0.7)] underline decoration-[rgba(232,184,125,0.25)] underline-offset-4 hover:text-[#f6dcb4]"
+        >
+          Prefer Fanvue? {fanvue.label} · ${fanvue.priceUsd.toFixed(2)}
+        </a>
       ) : null}
     </div>
   );
