@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getScaffoldRoleplayStore } from "@/lib/fantasyStoreSingleton";
+import {
+  getRoleplayStore,
+  getScaffoldRoleplayStore,
+} from "@/lib/fantasyStoreSingleton";
 import {
   getViewerSession,
   updateViewerSession,
@@ -58,10 +61,16 @@ export async function POST(request: Request) {
     );
   }
 
-  const rp = getScaffoldRoleplayStore();
-  const locked = await rp.lockSession(sessionId);
-  locked.ageVerified = true;
-  await rp.saveSession(locked);
+  for (const rp of new Set([getScaffoldRoleplayStore(), getRoleplayStore()])) {
+    try {
+      const locked = await rp.lockSession(sessionId);
+      locked.ageVerified = true;
+      locked.ageVerificationProvider = "manual_stub";
+      await rp.saveSession(locked);
+    } catch (err) {
+      console.error("[age-verify] store update failed", err);
+    }
+  }
 
   return NextResponse.json({
     ok: true,

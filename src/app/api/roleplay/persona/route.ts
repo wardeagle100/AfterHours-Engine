@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getScaffoldRoleplayStore } from "@/lib/fantasyStoreSingleton";
+import { requireAgeGate } from "@/lib/ageGate";
 import { ensureScaffoldRoleplayMeters } from "@/lib/scaffoldMeterSeed";
 import {
   AI_DISCLOSURE,
@@ -49,6 +50,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  const blocked = await requireAgeGate(request, sessionId);
+  if (blocked) return blocked;
 
   try {
     const store = getScaffoldRoleplayStore();

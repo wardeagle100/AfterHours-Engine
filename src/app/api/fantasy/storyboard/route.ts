@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAgeGate } from "@/lib/ageGate";
 import { startFantasyStoryboard } from "@/lib/fantasyPipeline";
 import {
   getScaffoldCreditStore,
@@ -47,6 +48,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  const blocked = await requireAgeGate(request, sessionId);
+  if (blocked) return blocked;
 
   const credits = getScaffoldCreditStore();
   // Isolate-local wallets start empty; seed until Neon credit_wallets are wired.

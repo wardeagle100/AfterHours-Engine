@@ -9,6 +9,7 @@ import {
   ensureScaffoldCredits,
   ensureScaffoldRoleplayMeters,
 } from "@/lib/scaffoldMeterSeed";
+import { requireAgeGate } from "@/lib/ageGate";
 import { getTwoFansStore } from "@/lib/twofansStore";
 import {
   isRoleplayPersona,
@@ -60,6 +61,9 @@ export async function POST(request: Request) {
     }
     persona = body.persona;
   }
+
+  const blocked = await requireAgeGate(request, sessionId);
+  if (blocked) return blocked;
 
   // Prefer Neon when DATABASE_URL is set; soft-fallback to scaffold memory.
   let store = getRoleplayStore();

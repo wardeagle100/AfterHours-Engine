@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAgeGate } from "@/lib/ageGate";
 import { startFantasyAnimate } from "@/lib/fantasyPipeline";
 import {
   getScaffoldCreditStore,
@@ -34,6 +35,9 @@ export async function POST(request: Request, context: RouteContext) {
       { status: 400 },
     );
   }
+
+  const blocked = await requireAgeGate(request, sessionId);
+  if (blocked) return blocked;
 
   const result = await startFantasyAnimate(
     getScaffoldCreditStore(),

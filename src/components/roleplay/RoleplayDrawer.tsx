@@ -69,6 +69,7 @@ export function RoleplayDrawer({
   const [mounted, setMounted] = useState(false);
   const [cliffhanger, setCliffhanger] = useState<Cliffhanger | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [ageGateOpen, setAgeGateOpen] = useState(false);
   const [ageClickwrap, setAgeClickwrap] = useState(false);
   const [ageVerified, setAgeVerified] = useState(false);
 
@@ -190,6 +191,10 @@ export function RoleplayDrawer({
         requires?: string;
       };
       if (!data.ok) {
+        if (data.requires === "age_gate") {
+          setAgeGateOpen(true);
+          return;
+        }
         setError(inWorldError(data.error ?? "turn_failed"));
         if (res.status === 402 || data.teaseLocked || data.requires === "paywall") {
           openTeasePaywall();
@@ -221,11 +226,12 @@ export function RoleplayDrawer({
   }
 
   async function verifyAge() {
-    await fetch("/api/playback/age-verify", {
+    const res = await fetch("/api/playback/age-verify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId }),
     });
+    if (res.ok) setAgeGateOpen(false);
     await refreshSessionGates();
   }
 
@@ -391,13 +397,16 @@ export function RoleplayDrawer({
       </aside>
 
       <PaywallModal
-        open={paywallOpen}
-        reason="paywall"
+        open={paywallOpen || ageGateOpen}
+        reason={ageGateOpen ? "age_gate" : "paywall"}
         variant="phone_tease"
         sessionId={sessionId}
         ageClickwrap={ageClickwrap}
         ageVerified={ageVerified}
-        onClose={() => setPaywallOpen(false)}
+        onClose={() => {
+          setPaywallOpen(false);
+          setAgeGateOpen(false);
+        }}
         onAgeClickwrap={() => {
           void patchSession({ ageClickwrap: true });
         }}

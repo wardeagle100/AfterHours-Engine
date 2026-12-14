@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAgeGate } from "@/lib/ageGate";
 import {
   getScaffoldCreditStore,
   getScaffoldFantasyJobStore,
@@ -42,6 +43,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  const blocked = await requireAgeGate(request, sessionId);
+  if (blocked) return blocked;
 
   const store = getScaffoldRoleplayStore();
   const session = await store.lockSession(sessionId);

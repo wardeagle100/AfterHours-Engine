@@ -12,7 +12,7 @@ import {
   getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
 import { grantCredits } from "@/lib/credits";
-import { isRegulatedJurisdiction } from "@/config/compliance";
+import { trustedGeoFromHeaders } from "@/lib/requestGeo";
 import { clientMayWriteEntitlement } from "@/lib/entitlement";
 
 /**
@@ -24,29 +24,9 @@ import { clientMayWriteEntitlement } from "@/lib/entitlement";
  * and turns are never client-writable in production (2fans fulfilment only).
  */
 export async function POST(request: Request) {
-  // Next 15+: headers() is async. Middleware stamps x-ah-* (not x-ah-geo-*).
   const hdrs = await headers();
-  const geoCountry =
-    hdrs.get("x-ah-country") ||
-    hdrs.get("x-ah-geo-country") ||
-    hdrs.get("cf-ipcountry") ||
-    hdrs.get("x-vercel-ip-country") ||
-    null;
-  const geoRegion =
-    hdrs.get("x-ah-region") ||
-    hdrs.get("x-ah-geo-region") ||
-    hdrs.get("cf-region") ||
-    hdrs.get("x-vercel-ip-country-region") ||
-    null;
-  const regulatedHeader = hdrs.get("x-ah-regulated");
-  const geo = {
-    country: geoCountry ? geoCountry.toUpperCase() : null,
-    region: geoRegion ? geoRegion.toUpperCase() : null,
-  };
-  const regulatedFromGeo =
-    regulatedHeader === "1" ||
-    regulatedHeader === "true" ||
-    isRegulatedJurisdiction(geo);
+  const geo = trustedGeoFromHeaders(hdrs);
+  const regulatedFromGeo = geo.regulated || hdrs.get("x-ah-regulated") === "1";
 
   let body: {
     displayName?: string;

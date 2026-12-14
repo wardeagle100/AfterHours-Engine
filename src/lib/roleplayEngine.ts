@@ -114,6 +114,8 @@ export type RoleplaySessionState = {
   roleplayTurnsRemaining: number;
   regulated: boolean;
   ageVerified: boolean;
+  /** 'fanvue' | 'manual_stub' (no PII); null for legacy auto-seeded rows. */
+  ageVerificationProvider?: string | null;
   geo: GeoContext;
   /** True once Episode 1 name-say granted the 3-turn tease. */
   teaseGranted: boolean;
