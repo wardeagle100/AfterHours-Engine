@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { ComplianceBar } from "@/components/compliance/ComplianceBar";
 import { PaywallModal } from "@/components/player/PaywallModal";
+import { Sheet } from "@/components/ui/Sheet";
 import { confirmAge, type AgeConfirmResult } from "@/lib/ageClient";
 
 type FantasyDirectorDrawerProps = {
@@ -39,12 +39,7 @@ export function FantasyDirectorDrawer({
   const [job, setJob] = useState<JobPoll | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [source, setSource] = useState<"prompt" | "roleplay">("prompt");
-  const [mounted, setMounted] = useState(false);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!open || !job?.id) return;
@@ -149,101 +144,107 @@ export function FantasyDirectorDrawer({
     return result;
   }
 
-  if (!open || !mounted) return null;
-
-  return createPortal(
-    <aside
-      className="ah-drawer ah-glass fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col shadow-[0_0_80px_rgba(0,0,0,0.55)]"
-      aria-label="Custom Fantasy Director"
-    >
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-4">
-        <div>
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[rgba(212,160,90,0.7)]">
-            Direct Fantasy
-          </p>
-          <h2 className="font-[family-name:var(--font-display)] text-xl text-[#f7f2ea]">
-            Director
-          </h2>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-sm text-white/40 hover:text-white/80"
-        >
-          Close
-        </button>
-      </header>
-
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setSource("prompt")}
-            className="ah-name-pill"
-            data-selected={source === "prompt" ? "true" : "false"}
-          >
-            New prompt (2 credits)
-          </button>
-          <button
-            type="button"
-            onClick={() => setSource("roleplay")}
-            className="ah-name-pill"
-            data-selected={source === "roleplay" ? "true" : "false"}
-          >
-            From roleplay
-          </button>
-        </div>
-
-        {source === "prompt" ? (
-          <textarea
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            rows={5}
-            placeholder="Consensual romantic-erotic POV with Elena…"
-            className="w-full rounded-2xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-[#f4f0ea] outline-none focus:border-[rgba(212,160,90,0.45)]"
-          />
-        ) : (
-          <p className="text-sm text-white/45">
-            Distills your last 8 roleplay messages + active persona into the
-            shared 2-credit storyboard path.
-          </p>
-        )}
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void startStoryboard()}
-          className="w-full rounded-2xl bg-gradient-to-r from-[#8f2e2e] to-[#c43c3c] px-4 py-3 text-sm font-medium text-white disabled:opacity-40"
-        >
-          {busy ? "Screening…" : "Generate storyboard"}
-        </button>
-
-        {typeof balance === "number" ? (
-          <p className="text-xs text-white/40">Credits left: {balance}</p>
-        ) : null}
-
-        {error ? <p className="text-sm text-rose-300">{error}</p> : null}
-
-        {job ? (
-          <div className="ah-glass space-y-2 rounded-2xl p-3">
-            <p className="text-sm text-[#f4f0ea]">
-              <span className="text-white/40">Job</span> {job.id.slice(0, 8)}…
-            </p>
-            <p className="text-sm text-[#f4f0ea]">
-              <span className="text-white/40">Status</span> {job.status}
-            </p>
-            {job.title ? (
-              <p className="text-sm text-[#f4f0ea]">
-                <span className="text-white/40">Title</span> {job.title}
-              </p>
-            ) : null}
-            {job.rejectionReason ? (
-              <p className="text-sm text-rose-300">{job.rejectionReason}</p>
-            ) : null}
+  return (
+    <>
+      <Sheet
+        open={open}
+        onClose={onClose}
+        label="Custom Fantasy Director"
+        maxWidth={480}
+        className="h-[88dvh]"
+      >
+        <header className="flex items-center justify-between border-b border-[rgba(232,184,125,0.14)] px-5 pb-3 pt-1">
+          <div>
+            <p className="hush-eyebrow">Direct Fantasy</p>
+            <h2 className="hush-display text-[1.6rem] italic leading-tight">
+              Director
+            </h2>
           </div>
-        ) : null}
-      </div>
-      <ComplianceBar variant="overlay" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full px-3 py-1.5 text-xs uppercase tracking-[0.14em] text-[rgba(244,236,228,0.5)] transition hover:text-[#f6dcb4]"
+          >
+            Close
+          </button>
+        </header>
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSource("prompt")}
+              className="ah-name-pill"
+              data-selected={source === "prompt" ? "true" : "false"}
+            >
+              New prompt (2 credits)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSource("roleplay")}
+              className="ah-name-pill"
+              data-selected={source === "roleplay" ? "true" : "false"}
+            >
+              From roleplay
+            </button>
+          </div>
+
+          {source === "prompt" ? (
+            <textarea
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              rows={5}
+              placeholder="Consensual romantic-erotic POV with Elena…"
+              className="w-full rounded-2xl border border-[rgba(232,184,125,0.18)] bg-[rgba(6,3,8,0.55)] px-3.5 py-3 text-sm text-[#f6ecdf] outline-none placeholder:text-[rgba(244,236,228,0.32)] focus:border-[rgba(232,184,125,0.6)]"
+            />
+          ) : (
+            <p className="text-sm text-[rgba(244,236,228,0.55)]">
+              Distills your last 8 roleplay messages + active persona into the
+              shared 2-credit storyboard path.
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void startStoryboard()}
+            className="hush-btn hush-btn--primary hush-beam w-full py-3.5 text-sm"
+          >
+            {busy ? "Screening…" : "Generate storyboard"}
+          </button>
+
+          {typeof balance === "number" ? (
+            <p className="text-xs text-[rgba(244,236,228,0.45)]">
+              Credits left: {balance}
+            </p>
+          ) : null}
+
+          {error ? <p className="text-sm text-[#ff8fa5]">{error}</p> : null}
+
+          {job ? (
+            <div className="ah-glass space-y-2 rounded-2xl p-3">
+              <p className="text-sm text-[#f6ecdf]">
+                <span className="text-[rgba(244,236,228,0.45)]">Job</span>{" "}
+                {job.id.slice(0, 8)}…
+              </p>
+              <p className="text-sm text-[#f6ecdf]">
+                <span className="text-[rgba(244,236,228,0.45)]">Status</span>{" "}
+                {job.status}
+              </p>
+              {job.title ? (
+                <p className="text-sm text-[#f6ecdf]">
+                  <span className="text-[rgba(244,236,228,0.45)]">Title</span>{" "}
+                  {job.title}
+                </p>
+              ) : null}
+              {job.rejectionReason ? (
+                <p className="text-sm text-[#ff8fa5]">{job.rejectionReason}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <ComplianceBar variant="overlay" />
+      </Sheet>
       <PaywallModal
         open={ageGateOpen}
         reason="age_gate"
@@ -253,7 +254,6 @@ export function FantasyDirectorDrawer({
         onAgeClickwrap={handleAgeConfirm}
         onUnlockStub={() => undefined}
       />
-    </aside>,
-    document.body,
+    </>
   );
 }

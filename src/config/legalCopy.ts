@@ -4,8 +4,16 @@
  * Descriptor wording is taken from 2fans' own documentation (Help Center:
  * charges show as "DROPFANS" or "CENTROBILL" depending on the card acquirer;
  * terms.dropfans.io §2.3/§9: the descriptor is disclosed at checkout).
- * Business-entity / custodian details stay env-driven in ComplianceFooter.
+ * Business-entity / custodian details stay env-driven (compliance.ts) and render only when configured.
  */
+
+import { getCustodianFromEnv, isTxHealthWarningsEnabled } from "./compliance";
+import {
+  AL_WARNINGS,
+  SAMHSA_PLAIN,
+  TX_WARNINGS,
+  stripWarningPrefix,
+} from "./healthNotices";
 
 export const BRAND = {
   domain: "hush412.com",
@@ -52,10 +60,13 @@ export const LEGAL_DRAWERS: readonly LegalDrawerContent[] = [
         ],
       },
       {
+        heading: "Support resources",
+        body: [SAMHSA_PLAIN],
+      },
+      {
         heading: "18 U.S.C. § 2257",
         body: [
           "All visual depictions on this website are synthetically / computer-generated and do not portray any actual human being. Pursuant to 18 U.S.C. § 2257 and 28 C.F.R. Part 75, record-keeping is not required for such computer-generated depictions, and this material is exempt from the record-keeping requirements of 18 U.S.C. § 2257.",
-          "Business entity and custodian-of-records details appear in the page footer.",
         ],
       },
     ],
@@ -118,6 +129,20 @@ export const LEGAL_DRAWERS: readonly LegalDrawerContent[] = [
         ],
       },
       {
+        heading: "Health and wellbeing notices",
+        body: [
+          "Some jurisdictions require health notices for adult content. Alabama Health and Human Services: " +
+            AL_WARNINGS.map(stripWarningPrefix).join(" "),
+          ...(isTxHealthWarningsEnabled()
+            ? [
+                "Texas Health and Human Services: " +
+                  TX_WARNINGS.map(stripWarningPrefix).join(" "),
+              ]
+            : []),
+          SAMHSA_PLAIN,
+        ],
+      },
+      {
         heading: "Contact",
         body: ["Questions: support@hush412.com."],
       },
@@ -157,8 +182,26 @@ export const LEGAL_DRAWERS: readonly LegalDrawerContent[] = [
   },
 ] as const;
 
+/** Business entity / custodian rows, only for values actually configured. */
+function custodianSection(): LegalSection | null {
+  const c = getCustodianFromEnv();
+  const entity = [c.businessEntityName, c.registeredAgentAddress && `Registered agent: ${c.registeredAgentAddress}`]
+    .filter(Boolean)
+    .join(" · ");
+  const custodian = [c.name, c.address, c.email, c.phone]
+    .filter(Boolean)
+    .join(" · ");
+  const body = [
+    entity && `Business entity: ${entity}`,
+    custodian && `Custodian of records: ${custodian}`,
+  ].filter((line): line is string => Boolean(line));
+  return body.length ? { heading: "Business entity", body } : null;
+}
+
 export function getLegalDrawer(id: LegalDrawerId): LegalDrawerContent {
   const found = LEGAL_DRAWERS.find((d) => d.id === id);
   if (!found) throw new Error(`unknown legal drawer: ${id}`);
-  return found;
+  if (id !== "ai-2257") return found;
+  const extra = custodianSection();
+  return extra ? { ...found, sections: [...found.sections, extra] } : found;
 }

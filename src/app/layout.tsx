@@ -1,57 +1,79 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { ComplianceBar } from "@/components/compliance/ComplianceBar";
-import { ComplianceFooter } from "@/components/compliance/ComplianceFooter";
+import { headers } from "next/headers";
+import { SiteFooter } from "@/components/compliance/SiteFooter";
+import { StageBackdrop } from "@/components/stage/StageBackdrop";
 import { siteConfig } from "@/config/siteConfig";
+import { GeoProvider, type ViewerGeo } from "@/lib/geoContext";
 import "./globals.css";
 
 /** Self-hosted (build-safe): Google Fonts fetch via next/font/google fails in CI/agents. */
 const display = localFont({
   src: [
-    { path: "./fonts/cormorant-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/cormorant-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/cormorant-600.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/cormorant-700.woff2", weight: "700", style: "normal" },
+    {
+      path: "./fonts/cg-normal.woff2",
+      weight: "300 700",
+      style: "normal",
+    },
+    {
+      path: "./fonts/cg-italic.woff2",
+      weight: "300 700",
+      style: "italic",
+    },
   ],
   variable: "--font-cormorant",
   display: "swap",
 });
 
 const body = localFont({
-  src: [
-    { path: "./fonts/outfit-300.woff2", weight: "300", style: "normal" },
-    { path: "./fonts/outfit-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/outfit-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/outfit-600.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/outfit-700.woff2", weight: "700", style: "normal" },
-  ],
-  variable: "--font-outfit",
+  src: [{ path: "./fonts/pjs.woff2", weight: "200 800", style: "normal" }],
+  variable: "--font-jakarta",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: `${siteConfig.studio.name} — ${siteConfig.series.title}`,
-  description: `${siteConfig.series.title} featuring ${siteConfig.character.name}. Interactive adult series by ${siteConfig.studio.name}.`,
+  title: "Hush 412 — Behind the Door",
+  description: `Step inside Room 412. An interactive adult cinema experience with ${siteConfig.character.name}, a fictional AI character. 18+ only.`,
+  applicationName: "Hush 412",
+  openGraph: {
+    title: "Hush 412 — Behind the Door",
+    siteName: "Hush 412",
+    description: "Step inside Room 412. Interactive adult cinema. 18+ only.",
+    type: "website",
+  },
 };
 
-export default function RootLayout({
+export const viewport: Viewport = {
+  themeColor: "#060408",
+  colorScheme: "dark",
+  width: "device-width",
+  initialScale: 1,
+};
+
+async function readViewerGeo(): Promise<ViewerGeo> {
+  const h = await headers();
+  const country = h.get("x-ah-country") || null;
+  const region = h.get("x-ah-region") || null;
+  return { country, region, regulated: h.get("x-ah-regulated") === "1" };
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const geo = await readViewerGeo();
   return (
-    <html lang="en">
-      <body
-        className={`${display.variable} ${body.variable} flex min-h-screen flex-col text-[var(--foreground)] antialiased`}
-      >
-        <div className="ah-ambient" aria-hidden />
-        <main className="relative z-[1] flex-1">{children}</main>
-        {/* Keep footer below fixed drawers (portaled at z-50); same z as main
-            previously let the footer stacking context paint over drawer inputs. */}
-        <div className="relative z-0">
-          <ComplianceBar />
-          <ComplianceFooter />
-        </div>
+    <html lang="en" className={`${display.variable} ${body.variable}`}>
+      <body className="flex min-h-screen flex-col text-[var(--foreground)] antialiased">
+        <GeoProvider geo={geo}>
+          <StageBackdrop />
+          <main className="relative z-[2] flex-1">{children}</main>
+          {/* Below fixed drawers (portaled at z-50+) so inputs are never covered. */}
+          <div className="relative z-[1]">
+            <SiteFooter />
+          </div>
+        </GeoProvider>
       </body>
     </html>
   );

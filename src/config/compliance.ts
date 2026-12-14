@@ -213,14 +213,14 @@ export function getCustodianFromEnv(): {
   registeredAgentAddress: string;
 } {
   return {
-    name: process.env.NEXT_PUBLIC_CUSTODIAN_NAME ?? "Custodian TBD",
+    name: process.env.NEXT_PUBLIC_CUSTODIAN_NAME ?? "",
     address: process.env.NEXT_PUBLIC_CUSTODIAN_ADDRESS ?? "",
     email: process.env.NEXT_PUBLIC_CUSTODIAN_EMAIL ?? "",
     phone: process.env.NEXT_PUBLIC_CUSTODIAN_PHONE ?? "",
     businessEntityName:
       process.env.NEXT_PUBLIC_BUSINESS_ENTITY_NAME ??
       process.env.NEXT_PUBLIC_CUSTODIAN_NAME ??
-      "Business entity TBD",
+      "",
     registeredAgentAddress:
       process.env.NEXT_PUBLIC_REGISTERED_AGENT_ADDRESS ??
       process.env.NEXT_PUBLIC_CUSTODIAN_ADDRESS ??
