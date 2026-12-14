@@ -26,7 +26,7 @@ export async function ensureScaffoldRoleplayMeters(
   const locked = await store.lockSession(sessionId);
   let dirty = false;
   // Middleware may stamp regulated geo on other routes; keep age gate clear for smoke.
-  if (opts?.ageVerified !== false && !locked.ageVerified) {
+  if (opts?.ageVerified !== false && !locked.ageVerified && !locked.regulated) {
     locked.ageVerified = true;
     dirty = true;
   }

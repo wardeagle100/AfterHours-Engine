@@ -19,7 +19,8 @@ import { clientMayWriteEntitlement } from "@/lib/entitlement";
  * POST /api/playback/session — create anonymous viewer session.
  * Captures first-touch referred_by_code / utm_source from body.
  * GET  /api/playback/session?sessionId= — fetch session snapshot.
- * PATCH /api/playback/session — age clickwrap / attribution stubs. Entitlement
+ * PATCH /api/playback/session — age clickwrap / attribution stubs. ageVerified
+ * (POST /api/playback/age-verify) and entitlement
  * and turns are never client-writable in production (2fans fulfilment only).
  */
 export async function POST(request: Request) {
@@ -52,7 +53,6 @@ export async function POST(request: Request) {
     phoneticKey?: string;
     ttsSpelling?: string;
     regulated?: boolean;
-    ageVerified?: boolean;
     referredByCode?: string;
     utmSource?: string;
     ref?: string;
@@ -74,7 +74,6 @@ export async function POST(request: Request) {
     phoneticKey: body.phoneticKey,
     ttsSpelling: body.ttsSpelling,
     regulated,
-    ageVerified: body.ageVerified,
     entryNodeId: ROOM_412_EP1.entryNodeId,
     referredByCode: body.referredByCode ?? body.ref,
     utmSource: body.utmSource,
@@ -154,6 +153,13 @@ export async function PATCH(request: Request) {
     );
   }
 
+  if (body.ageVerified !== undefined) {
+    return NextResponse.json(
+      { ok: false, error: "age_verified_not_client_writable" },
+      { status: 403 },
+    );
+  }
+
   if (
     body.hasEntitlement !== undefined &&
     !clientMayWriteEntitlement()
@@ -175,9 +181,6 @@ export async function PATCH(request: Request) {
   const patch: Parameters<typeof updateViewerSession>[1] = {};
   if (typeof body.ageClickwrap === "boolean") {
     patch.ageClickwrap = body.ageClickwrap;
-  }
-  if (typeof body.ageVerified === "boolean") {
-    patch.ageVerified = body.ageVerified;
   }
   if (typeof body.hasEntitlement === "boolean") {
     patch.hasEntitlement = body.hasEntitlement;
@@ -202,13 +205,6 @@ export async function PATCH(request: Request) {
       { ok: false, error: "session_not_found" },
       { status: 404 },
     );
-  }
-
-  if (typeof body.ageVerified === "boolean") {
-    const rp = getScaffoldRoleplayStore();
-    const locked = await rp.lockSession(sessionId);
-    locked.ageVerified = body.ageVerified;
-    await rp.saveSession(locked);
   }
 
   return NextResponse.json({ ok: true, session: toPublicSession(session) });

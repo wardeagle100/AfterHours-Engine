@@ -220,6 +220,15 @@ export function RoleplayDrawer({
     await refreshSessionGates();
   }
 
+  async function verifyAge() {
+    await fetch("/api/playback/age-verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId }),
+    });
+    await refreshSessionGates();
+  }
+
   if (!open || !mounted) return null;
 
   return createPortal(
@@ -393,14 +402,13 @@ export function RoleplayDrawer({
           void patchSession({ ageClickwrap: true });
         }}
         onAgeVerifiedStub={() => {
-          void patchSession({ ageVerified: true });
+          void verifyAge();
         }}
         onUnlockStub={() => {
-          void patchSession({
-            ageClickwrap: true,
-            ageVerified: true,
-            hasEntitlement: true,
-          });
+          void (async () => {
+            await patchSession({ ageClickwrap: true, hasEntitlement: true });
+            await verifyAge();
+          })();
           setPaywallOpen(false);
           setCliffhanger(null);
         }}

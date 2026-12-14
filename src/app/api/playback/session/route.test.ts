@@ -68,6 +68,26 @@ describe("PATCH /api/playback/session entitlement self-grant", () => {
     assert.equal(getViewerSession(s.sessionId)!.hasEntitlement, false);
   });
 
+  it("rejects a client-supplied ageVerified in any environment", async () => {
+    for (const nodeEnv of ["production", "development"]) {
+      env.NODE_ENV = nodeEnv;
+      const s = newSession();
+      const res = await patch({
+        sessionId: s.sessionId,
+        ageClickwrap: true,
+        ageVerified: true,
+      });
+      assert.equal(res.status, 403);
+      assert.equal(
+        ((await res.json()) as { error: string }).error,
+        "age_verified_not_client_writable",
+      );
+      const after = getViewerSession(s.sessionId)!;
+      assert.equal(after.ageVerified, false);
+      assert.equal(after.ageClickwrap, false);
+    }
+  });
+
   it("keeps the local dev unlock stub working outside production", async () => {
     env.NODE_ENV = "development";
     const s = newSession();
