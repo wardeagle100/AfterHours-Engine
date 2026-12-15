@@ -1,3 +1,10 @@
+import {
+  applyEscalationPoints,
+  ESCALATION_POINTS,
+  toPublicEscalation,
+  type EscalationPublic,
+  normalizeEscalationScore,
+} from "./escalationMeter";
 import { getStoryHandoff, type StoryHandoff } from "./phonePresence";
 import {
   assertRoleplayAgeGate,
@@ -6,7 +13,13 @@ import {
 } from "./roleplayEngine";
 
 export type HandoffResult =
-  | { ok: true; created: boolean; message: RoleplayMessage; handoff: StoryHandoff }
+  | {
+      ok: true;
+      created: boolean;
+      message: RoleplayMessage;
+      handoff: StoryHandoff;
+      escalation: EscalationPublic;
+    }
   | { ok: false; error: "invalid_choice" };
 
 function newId(): string {
@@ -39,7 +52,29 @@ export async function recordStoryHandoff(
   const existing = (
     await store.listMessages(sessionId, { persona: handoff.persona, limit: 200 })
   ).find((m) => m.role === "assistant" && m.content === handoff.message);
-  if (existing) return { ok: true, created: false, message: existing, handoff };
+
+  session.escalationScore = normalizeEscalationScore(session.escalationScore);
+
+  if (existing) {
+    return {
+      ok: true,
+      created: false,
+      message: existing,
+      handoff,
+      escalation: toPublicEscalation(session.escalationScore),
+    };
+  }
+
+  // First Take-the-key handoff nudges Tension/Trust toward Intimate.
+  const escalated = applyEscalationPoints(
+    session.escalationScore,
+    ESCALATION_POINTS.storyHandoff,
+  );
+  session.escalationScore = escalated.score;
+  if (!session.activePersona) {
+    session.activePersona = handoff.persona;
+  }
+  await store.saveSession(session);
 
   const message = await store.insertMessage({
     id: newId(),
@@ -53,5 +88,11 @@ export async function recordStoryHandoff(
     creditReferenceKey: null,
     createdAt: new Date(),
   });
-  return { ok: true, created: true, message, handoff };
+  return {
+    ok: true,
+    created: true,
+    message,
+    handoff,
+    escalation: toPublicEscalation(session.escalationScore),
+  };
 }

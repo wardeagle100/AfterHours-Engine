@@ -15,6 +15,11 @@ describe("pg roleplay store age verification", { skip: !url }, () => {
   });
 
   it("treats legacy age_verified rows without a provider as unverified, and persists regulated + provider", async () => {
+    // Soft-add AC-30 column so older TEST_DATABASE_URL schemas still pass.
+    await pool.query(`
+      ALTER TABLE viewer_sessions
+        ADD COLUMN IF NOT EXISTS escalation_score INT NOT NULL DEFAULT 0
+    `);
     const store = createPgRoleplayStore(pool);
     const id = randomUUID();
     ids.push(id);

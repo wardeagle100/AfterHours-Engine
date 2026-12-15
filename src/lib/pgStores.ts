@@ -157,6 +157,7 @@ function rowToSession(row: {
   geo_country: string | null;
   geo_region: string | null;
   tease_granted: boolean | null;
+  escalation_score?: number | null;
 }): RoleplaySessionState & { teaseGranted: boolean } {
   const persona =
     row.active_persona && isRoleplayPersona(row.active_persona)
@@ -177,6 +178,10 @@ function rowToSession(row: {
     ageVerificationProvider: row.age_verification_provider,
     geo,
     teaseGranted: Boolean(row.tease_granted),
+    escalationScore:
+      typeof row.escalation_score === "number" && Number.isFinite(row.escalation_score)
+        ? Math.max(0, Math.floor(row.escalation_score))
+        : 0,
   };
 }
 
@@ -201,7 +206,8 @@ export function createPgRoleplayStore(pool: Pool): RoleplayStore & {
                           age_verification_provider,
                           geo_country,
                           geo_region,
-                          COALESCE(tease_granted, FALSE) AS tease_granted
+                          COALESCE(tease_granted, FALSE) AS tease_granted,
+                          COALESCE(escalation_score, 0) AS escalation_score
                    FROM viewer_sessions
                    WHERE id = $1::uuid
                    FOR UPDATE`,
@@ -225,7 +231,8 @@ export function createPgRoleplayStore(pool: Pool): RoleplayStore & {
                             age_verification_provider,
                             geo_country,
                             geo_region,
-                            COALESCE(tease_granted, FALSE) AS tease_granted
+                            COALESCE(tease_granted, FALSE) AS tease_granted,
+                            COALESCE(escalation_score, 0) AS escalation_score
                      FROM viewer_sessions
                      WHERE id = $1::uuid
                      FOR UPDATE`,
@@ -254,7 +261,8 @@ export function createPgRoleplayStore(pool: Pool): RoleplayStore & {
              geo_country = $7,
              geo_region = $8,
              tease_granted = COALESCE($9, tease_granted),
-             age_verification_provider = COALESCE($10, age_verification_provider)
+             age_verification_provider = COALESCE($10, age_verification_provider),
+             escalation_score = $11
          WHERE id = $1::uuid`,
         [
           state.sessionId,
@@ -269,6 +277,9 @@ export function createPgRoleplayStore(pool: Pool): RoleplayStore & {
             ? Boolean((state as { teaseGranted?: boolean }).teaseGranted)
             : null,
           state.ageVerificationProvider ?? null,
+          typeof state.escalationScore === "number" && Number.isFinite(state.escalationScore)
+            ? Math.max(0, Math.floor(state.escalationScore))
+            : 0,
         ],
       );
     },

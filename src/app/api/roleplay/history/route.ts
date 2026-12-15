@@ -8,6 +8,7 @@ import {
   isRoleplayPersona,
   type RoleplayPersona,
 } from "@/lib/roleplayEngine";
+import { toPublicEscalation } from "@/lib/escalationMeter";
 
 /**
  * GET /api/roleplay/history?sessionId=&persona=&limit=
@@ -65,7 +66,9 @@ export async function GET(request: Request) {
       memorySummary: session.memorySummary,
       roleplayTurnsRemaining: session.roleplayTurnsRemaining,
       teaseGranted: session.teaseGranted,
+      escalationScore: session.escalationScore ?? 0,
     },
+    escalation: toPublicEscalation(session.escalationScore ?? 0),
     messages: messages.map((m) => ({
       id: m.id,
       role: m.role,

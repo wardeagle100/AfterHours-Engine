@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { MidnightDropsForm } from "@/components/ui/MidnightDrops";
+import type { EscalationPublic } from "@/lib/escalationMeter";
 
 type Props = {
   open: boolean;
@@ -10,31 +11,33 @@ type Props = {
   sessionId: string;
 };
 
-const SPEND = [
-  ["Phone voice note", "2 credits"],
-  ["Fantasy storyboard", "2 credits"],
-  ["Animate a scene", "8 credits"],
-] as const;
-
 /** Credits balance, what they buy, and the collapsible Midnight Drops opt-in. */
 export function CreditsSheet({ open, onClose, sessionId }: Props) {
   const [balance, setBalance] = useState<number | null>(null);
+  const [escalation, setEscalation] = useState<EscalationPublic | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch(
-          `/api/playback/session?sessionId=${encodeURIComponent(sessionId)}`,
-        );
-        const data = (await res.json()) as {
+        const [sessionRes, personaRes] = await Promise.all([
+          fetch(`/api/playback/session?sessionId=${encodeURIComponent(sessionId)}`),
+          fetch(`/api/roleplay/persona?sessionId=${encodeURIComponent(sessionId)}`),
+        ]);
+        const sessionData = (await sessionRes.json()) as {
           ok: boolean;
           session?: { creditBalance?: number };
         };
-        if (!cancelled && data.ok && typeof data.session?.creditBalance === "number") {
-          setBalance(data.session.creditBalance);
+        const personaData = (await personaRes.json()) as {
+          ok?: boolean;
+          escalation?: EscalationPublic;
+        };
+        if (cancelled) return;
+        if (sessionData.ok && typeof sessionData.session?.creditBalance === "number") {
+          setBalance(sessionData.session.creditBalance);
         }
+        if (personaData.escalation) setEscalation(personaData.escalation);
       } catch {
         /* balance row simply stays hidden */
       }
@@ -43,6 +46,24 @@ export function CreditsSheet({ open, onClose, sessionId }: Props) {
       cancelled = true;
     };
   }, [open, sessionId]);
+
+  const storyboard = escalation?.fantasyCosts.storyboard ?? 2;
+  const animate = escalation?.fantasyCosts.animate ?? 8;
+  const spend: Array<[string, string]> = [
+    ["Phone voice note", "2 credits"],
+    [
+      "Fantasy storyboard",
+      escalation?.fantasyDiscount
+        ? `${storyboard} credits (Room 412 Key)`
+        : `${storyboard} credits`,
+    ],
+    [
+      "Animate a scene",
+      escalation?.fantasyDiscount
+        ? `${animate} credits (Room 412 Key)`
+        : `${animate} credits`,
+    ],
+  ];
 
   return (
     <Sheet open={open} onClose={onClose} label="Credits" maxWidth={440} scrim="light">
@@ -58,10 +79,15 @@ export function CreditsSheet({ open, onClose, sessionId }: Props) {
               <span className="text-sm text-[rgba(244,236,228,0.55)]">credits</span>
             </p>
           ) : null}
+          {escalation?.fantasyDiscount ? (
+            <p className="mt-2 text-[12.5px] text-[#e8b87d]" data-testid="fantasy-discount-note">
+              Room 412 Key unlocked — fantasy storyboard and animate cost less.
+            </p>
+          ) : null}
         </div>
 
         <ul className="divide-y divide-[rgba(232,184,125,0.12)] rounded-2xl border border-[rgba(232,184,125,0.14)] bg-[rgba(6,3,8,0.4)] text-sm">
-          {SPEND.map(([what, cost]) => (
+          {spend.map(([what, cost]) => (
             <li key={what} className="flex items-center justify-between px-4 py-3">
               <span className="text-[rgba(244,236,228,0.8)]">{what}</span>
               <span className="text-[rgba(232,184,125,0.9)]">{cost}</span>

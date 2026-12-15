@@ -23,6 +23,8 @@ import {
   typingHoldMs,
   type ReceiptState,
 } from "@/lib/phonePresence";
+import type { EscalationPublic } from "@/lib/escalationMeter";
+import { EscalationMeter } from "./EscalationMeter";
 import { Receipt, TypingIndicator } from "./PresenceBits";
 
 type Persona = "hotel_stranger" | "executive_suite" | "forbidden_ex";
@@ -60,9 +62,16 @@ const sleep = (ms: number) =>
 
 const PERSONA_LABELS: Record<Persona, string> = {
   hotel_stranger: "Hotel stranger",
-  executive_suite: "Executive suite",
   forbidden_ex: "Forbidden ex",
+  executive_suite: "Executive suite",
 };
+
+/** Pill order follows Tension/Trust unlock order. */
+const PERSONA_ORDER: Persona[] = [
+  "hotel_stranger",
+  "forbidden_ex",
+  "executive_suite",
+];
 
 function WaveformIcon({ active }: { active: boolean }) {
   return (
@@ -104,6 +113,10 @@ export function RoleplayDrawer({
   const [typing, setTyping] = useState(false);
   const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
   const [freshIds, setFreshIds] = useState<Set<string>>(() => new Set());
+  const [escalation, setEscalation] = useState<EscalationPublic | null>(null);
+  const [unlockedPersonas, setUnlockedPersonas] = useState<Persona[]>([
+    "hotel_stranger",
+  ]);
   const muted = usePresenceMuted();
   const threadEnd = useRef<HTMLDivElement | null>(null);
 
@@ -120,8 +133,17 @@ export function RoleplayDrawer({
   useEffect(() => {
     if (!open) return;
     void (async () => {
-      const res = await fetch("/api/roleplay/persona");
-      const data = (await res.json()) as { disclosure?: string };
+      const res = await fetch(
+        `/api/roleplay/persona?sessionId=${encodeURIComponent(sessionId)}`,
+      );
+      const data = (await res.json()) as {
+        disclosure?: string;
+        escalation?: EscalationPublic;
+      };
+      if (data.escalation) {
+        setEscalation(data.escalation);
+        setUnlockedPersonas(data.escalation.unlockedPersonas as Persona[]);
+      }
       if (data.disclosure) setDisclosure(data.disclosure);
       if (handoff && handoff.persona !== persona) {
         await selectPersona(handoff.persona);
@@ -164,11 +186,16 @@ export function RoleplayDrawer({
       messages?: Message[];
       session?: { roleplayTurnsRemaining?: number; teaseGranted?: boolean };
       disclosure?: string;
+      escalation?: EscalationPublic;
       error?: string;
     };
     if (data.ok) {
       setMessages(data.messages ?? []);
       setTurnsRemaining(data.session?.roleplayTurnsRemaining ?? null);
+      if (data.escalation) {
+        setEscalation(data.escalation);
+        setUnlockedPersonas(data.escalation.unlockedPersonas as Persona[]);
+      }
       if (data.disclosure) setDisclosure(data.disclosure);
       if (
         data.session?.teaseGranted &&
@@ -184,17 +211,40 @@ export function RoleplayDrawer({
   }
 
   async function selectPersona(next: Persona) {
-    setPersona(next);
     setError(null);
+    if (!unlockedPersonas.includes(next)) {
+      setError(
+        next === "forbidden_ex"
+          ? "Reach Intimate to unlock Forbidden ex."
+          : next === "executive_suite"
+            ? "Reach Room 412 Key to unlock Executive suite."
+            : "That door is still locked.",
+      );
+      return;
+    }
+    setPersona(next);
     const res = await fetch("/api/roleplay/persona", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId, persona: next }),
     });
-    const data = (await res.json()) as { ok: boolean; error?: string };
+    const data = (await res.json()) as {
+      ok: boolean;
+      error?: string;
+      message?: string;
+      escalation?: EscalationPublic;
+    };
     if (!data.ok) {
-      setError(inWorldError(data.error ?? "persona_failed"));
+      setError(
+        data.error === "persona_locked"
+          ? (data.message ?? "That door is still locked.")
+          : inWorldError(data.error ?? "persona_failed"),
+      );
       return;
+    }
+    if (data.escalation) {
+      setEscalation(data.escalation);
+      setUnlockedPersonas(data.escalation.unlockedPersonas as Persona[]);
     }
     await refreshHistory();
   }
@@ -267,6 +317,7 @@ export function RoleplayDrawer({
         turnsRemaining?: number;
         disclosure?: string;
         cliffhanger?: Cliffhanger | null;
+        escalation?: EscalationPublic;
         teaseLocked?: boolean;
         requires?: string;
       };
@@ -314,6 +365,10 @@ export function RoleplayDrawer({
       if (data.cliffhanger) {
         setCliffhanger(data.cliffhanger);
         openTeasePaywall();
+      }
+      if (data.escalation) {
+        setEscalation(data.escalation);
+        setUnlockedPersonas(data.escalation.unlockedPersonas as Persona[]);
       }
       await refreshHistory();
     } catch {
@@ -411,18 +466,33 @@ export function RoleplayDrawer({
           </div>
         </header>
 
+        <EscalationMeter escalation={escalation} />
+
         <div className="flex gap-2 overflow-x-auto border-b border-[rgba(232,184,125,0.08)] px-5 py-3">
-          {(Object.keys(PERSONA_LABELS) as Persona[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => void selectPersona(id)}
-              className="ah-name-pill shrink-0"
-              data-selected={persona === id ? "true" : "false"}
-            >
-              {PERSONA_LABELS[id]}
-            </button>
-          ))}
+          {PERSONA_ORDER.map((id) => {
+            const unlocked = unlockedPersonas.includes(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => void selectPersona(id)}
+                className={`ah-name-pill shrink-0 ${unlocked ? "" : "opacity-45"}`}
+                data-selected={persona === id ? "true" : "false"}
+                data-locked={unlocked ? "false" : "true"}
+                aria-disabled={!unlocked}
+                title={
+                  unlocked
+                    ? PERSONA_LABELS[id]
+                    : id === "forbidden_ex"
+                      ? "Reach Intimate to unlock"
+                      : "Reach Room 412 Key to unlock"
+                }
+              >
+                {PERSONA_LABELS[id]}
+                {!unlocked ? " · locked" : ""}
+              </button>
+            );
+          })}
         </div>
 
         {disclosure ? (

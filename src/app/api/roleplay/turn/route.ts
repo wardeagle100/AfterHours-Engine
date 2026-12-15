@@ -134,5 +134,6 @@ export async function POST(request: Request) {
     disclosure: result.disclosure,
     voiceNoteQueued: result.voiceNoteQueued,
     cliffhanger: result.cliffhanger,
+    escalation: result.escalation,
   });
 }
