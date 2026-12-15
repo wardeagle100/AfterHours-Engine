@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireAgeGate } from "@/lib/ageGate";
+import { fantasyCreditCost } from "@/lib/escalationMeter";
 import { startFantasyAnimate } from "@/lib/fantasyPipeline";
 import {
   getScaffoldCreditStore,
   getScaffoldFantasyJobStore,
+  getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
+import { ensureScaffoldRoleplayMeters } from "@/lib/scaffoldMeterSeed";
 
 type RouteContext = {
   params: Promise<{ jobId: string }>;
@@ -12,8 +15,8 @@ type RouteContext = {
 
 /**
  * POST /api/fantasy/[jobId]/animate
- * 8 credits; job must be awaiting_approval; owner_session isolation.
- * Submits RunPod animate with HMAC webhook `sig`.
+ * Animate credits (8, or 6 at Room 412 Key); job must be awaiting_approval;
+ * owner_session isolation. Submits RunPod animate with HMAC webhook `sig`.
  */
 export async function POST(request: Request, context: RouteContext) {
   const { jobId } = await context.params;
@@ -39,10 +42,23 @@ export async function POST(request: Request, context: RouteContext) {
   const blocked = await requireAgeGate(request, sessionId);
   if (blocked) return blocked;
 
+  let escalationScore = 0;
+  try {
+    const roleplay = getScaffoldRoleplayStore();
+    await ensureScaffoldRoleplayMeters(roleplay, sessionId);
+    const session = await roleplay.lockSession(sessionId);
+    escalationScore =
+      typeof session.escalationScore === "number" ? session.escalationScore : 0;
+  } catch {
+    escalationScore = 0;
+  }
+
+  const charged = fantasyCreditCost("animate", escalationScore);
+
   const result = await startFantasyAnimate(
     getScaffoldCreditStore(),
     getScaffoldFantasyJobStore(),
-    { jobId, sessionId },
+    { jobId, sessionId, escalationScore },
   );
 
   if (!result.ok) {
@@ -62,6 +78,6 @@ export async function POST(request: Request, context: RouteContext) {
     jobId: result.jobId,
     status: result.status,
     balanceCredits: result.balanceCredits,
-    creditsCharged: 8,
+    creditsCharged: charged,
   });
 }

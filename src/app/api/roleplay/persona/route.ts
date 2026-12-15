@@ -3,6 +3,14 @@ import { getScaffoldRoleplayStore } from "@/lib/fantasyStoreSingleton";
 import { requireAgeGate } from "@/lib/ageGate";
 import { ensureScaffoldRoleplayMeters } from "@/lib/scaffoldMeterSeed";
 import {
+  ESCALATION_LABELS,
+  isPersonaUnlocked,
+  PersonaLockedError,
+  PERSONA_UNLOCK_HINT,
+  toPublicEscalation,
+  normalizeEscalationScore,
+} from "@/lib/escalationMeter";
+import {
   AI_DISCLOSURE,
   isRoleplayPersona,
   ROLEPLAY_PERSONAS,
@@ -10,17 +18,53 @@ import {
   type RoleplayPersona,
 } from "@/lib/roleplayEngine";
 
+const PERSONA_UI_LABELS: Record<RoleplayPersona, string> = {
+  hotel_stranger: "Hotel stranger",
+  forbidden_ex: "Forbidden ex",
+  executive_suite: "Executive suite",
+};
+
+const PERSONA_ORDER: RoleplayPersona[] = [
+  "hotel_stranger",
+  "forbidden_ex",
+  "executive_suite",
+];
+
 /**
- * GET /api/roleplay/persona — list three locked personas + AI disclosure.
- * POST /api/roleplay/persona — set active_persona (age-gate 403 if regulated).
+ * GET /api/roleplay/persona — personas with unlock state + AI disclosure.
+ * Optional ?sessionId= to reflect that session's Tension/Trust stage.
+ * POST /api/roleplay/persona — set active_persona (age-gate 403 if regulated;
+ * locked branch → 403 persona_locked).
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const sessionId = url.searchParams.get("sessionId")?.trim();
+  let score = 0;
+  if (sessionId) {
+    try {
+      const store = getScaffoldRoleplayStore();
+      await ensureScaffoldRoleplayMeters(store, sessionId);
+      const session = await store.lockSession(sessionId);
+      score = normalizeEscalationScore(session.escalationScore);
+    } catch {
+      score = 0;
+    }
+  }
+  const escalation = toPublicEscalation(score);
+
   return NextResponse.json({
     ok: true,
-    personas: ROLEPLAY_PERSONAS.map((id) => ({
+    personas: PERSONA_ORDER.map((id) => ({
       id,
-      label: id.replace(/_/g, " "),
+      label: PERSONA_UI_LABELS[id],
+      unlocked: isPersonaUnlocked(id, escalation.stage),
+      unlockHint: PERSONA_UNLOCK_HINT[id],
     })),
+    stages: (["stranger", "intimate", "room_412_key"] as const).map((id) => ({
+      id,
+      label: ESCALATION_LABELS[id],
+    })),
+    escalation,
     disclosure: AI_DISCLOSURE,
   });
 }
@@ -65,9 +109,22 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       activePersona: session.activePersona,
+      escalation: toPublicEscalation(session.escalationScore ?? 0),
       disclosure: AI_DISCLOSURE,
     });
   } catch (err) {
+    if (err instanceof PersonaLockedError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "persona_locked",
+          message: err.message,
+          persona: err.persona,
+          stage: err.stage,
+        },
+        { status: 403 },
+      );
+    }
     const status =
       err && typeof err === "object" && "status" in err
         ? Number((err as { status: number }).status)

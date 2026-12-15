@@ -1,22 +1,28 @@
 import { NextResponse } from "next/server";
 import { requireAgeGate } from "@/lib/ageGate";
+import { fantasyCreditCost } from "@/lib/escalationMeter";
 import { startFantasyStoryboard } from "@/lib/fantasyPipeline";
 import {
   getScaffoldCreditStore,
   getScaffoldFantasyJobStore,
+  getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
 import {
   resolvePublicAppUrl,
   resolveRequestOrigin,
 } from "@/lib/llmConfig";
-import { ensureScaffoldCredits } from "@/lib/scaffoldMeterSeed";
+import {
+  ensureScaffoldCredits,
+  ensureScaffoldRoleplayMeters,
+} from "@/lib/scaffoldMeterSeed";
 
 /** grok-4.7 reasoning + structured JSON needs headroom beyond default limits. */
 export const maxDuration = 60;
 
 /**
  * POST /api/fantasy/storyboard
- * Reserve 2 credits → compliance + LLM storyboard → RunPod storyboard with HMAC webhook.
+ * Reserve storyboard credits (2, or 1 at Room 412 Key) → compliance + LLM
+ * storyboard → RunPod storyboard with HMAC webhook.
  * Hard blocklist / length fail charges 0 credits; LLM reject refunds the hold.
  */
 export async function POST(request: Request) {
@@ -56,7 +62,19 @@ export async function POST(request: Request) {
   // Isolate-local wallets start empty; seed until Neon credit_wallets are wired.
   await ensureScaffoldCredits(credits, sessionId);
 
+  let escalationScore = 0;
+  try {
+    const roleplay = getScaffoldRoleplayStore();
+    await ensureScaffoldRoleplayMeters(roleplay, sessionId);
+    const session = await roleplay.lockSession(sessionId);
+    escalationScore =
+      typeof session.escalationScore === "number" ? session.escalationScore : 0;
+  } catch {
+    escalationScore = 0;
+  }
+
   const siteUrl = resolveRequestOrigin(request) ?? resolvePublicAppUrl();
+  const charged = fantasyCreditCost("storyboard", escalationScore);
 
   const result = await startFantasyStoryboard(
     credits,
@@ -68,7 +86,7 @@ export async function POST(request: Request) {
       phoneticKey,
       ttsSpelling,
     },
-    { siteUrl },
+    { siteUrl, escalationScore },
   );
 
   if (!result.ok) {
@@ -90,6 +108,6 @@ export async function POST(request: Request) {
     title: result.title,
     scenes: result.scenes,
     balanceCredits: result.balanceCredits,
-    creditsCharged: 2,
+    creditsCharged: charged,
   });
 }

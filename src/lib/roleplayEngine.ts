@@ -30,6 +30,15 @@ import {
   type RunpodWebhookMode,
 } from "./runpodWebhook";
 import { siteConfig } from "@/config/siteConfig";
+import {
+  applyEscalationPoints,
+  ESCALATION_POINTS,
+  isPersonaUnlocked,
+  PersonaLockedError,
+  toPublicEscalation,
+  type EscalationPublic,
+  normalizeEscalationScore,
+} from "./escalationMeter";
 import { isRegulatedJurisdiction, type GeoContext } from "@/config/compliance";
 
 export const ROLEPLAY_PERSONAS = [
@@ -119,6 +128,8 @@ export type RoleplaySessionState = {
   geo: GeoContext;
   /** True once Episode 1 name-say granted the 3-turn tease. */
   teaseGranted: boolean;
+  /** Tension/Trust score (Stranger → Intimate → Room 412 Key). */
+  escalationScore: number;
 };
 
 /** Store contract — Postgres implements FOR UPDATE on session + wallet. */
@@ -302,6 +313,7 @@ export type RoleplayTurnResult =
       voiceNoteQueued: boolean;
       /** Present when free tease is exhausted — open PaywallModal. */
       cliffhanger: RoleplayCliffhanger | null;
+      escalation: EscalationPublic;
     }
   | {
       ok: false;
@@ -362,6 +374,19 @@ export async function runRoleplayTurn(
       ok: false,
       error: "invalid_persona",
       status: 400,
+      creditsCharged: 0,
+    };
+  }
+
+  session.escalationScore = normalizeEscalationScore(session.escalationScore);
+  if (!isPersonaUnlocked(persona, session.escalationScore)) {
+    return {
+      ok: false,
+      error: new PersonaLockedError(
+        persona,
+        toPublicEscalation(session.escalationScore).stage,
+      ).message,
+      status: 403,
       creditsCharged: 0,
     };
   }
@@ -473,6 +498,12 @@ export async function runRoleplayTurn(
     assistantText = `${AI_DISCLOSURE}\n\n${assistantText}`;
   }
 
+  const escalated = applyEscalationPoints(
+    session.escalationScore ?? 0,
+    ESCALATION_POINTS.roleplayTurn,
+  );
+  session.escalationScore = escalated.score;
+
   await store.saveSession(session);
 
   const userMessage = await store.insertMessage({
@@ -583,6 +614,7 @@ export async function runRoleplayTurn(
     disclosure: AI_DISCLOSURE,
     voiceNoteQueued,
     cliffhanger,
+    escalation: toPublicEscalation(session.escalationScore ?? 0),
   };
 }
 
@@ -596,7 +628,12 @@ export async function setRoleplayPersona(
   }
   const session = await store.lockSession(sessionId);
   assertRoleplayAgeGate(session);
+  const score = normalizeEscalationScore(session.escalationScore);
+  if (!isPersonaUnlocked(persona, score)) {
+    throw new PersonaLockedError(persona, toPublicEscalation(score).stage);
+  }
   session.activePersona = persona;
+  session.escalationScore = score;
   await store.saveSession(session);
   return session;
 }
@@ -714,6 +751,7 @@ export function createMemoryRoleplayStore(
         ageVerified: false,
         geo: { country: "US", region: "CA" },
         teaseGranted: false,
+        escalationScore: 0,
       };
       sessions.set(sessionId, s);
     }
@@ -730,6 +768,7 @@ export function createMemoryRoleplayStore(
       ageVerified: seed.ageVerified ?? false,
       geo: seed.geo ?? { country: "US", region: "CA" },
       teaseGranted: seed.teaseGranted ?? false,
+      escalationScore: seed.escalationScore ?? 0,
     });
   }
 

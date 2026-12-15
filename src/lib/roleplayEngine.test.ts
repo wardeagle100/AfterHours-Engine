@@ -313,7 +313,7 @@ describe("voice_note HMAC ready/refund", () => {
         sessionId: "v1",
         message: "Whisper my name.",
         requestVoiceNote: true,
-        persona: "executive_suite",
+        persona: "hotel_stranger",
       },
       {
         llm: async () => "Come closer.",

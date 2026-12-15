@@ -86,5 +86,6 @@ export async function POST(request: Request) {
       persona: result.handoff.persona,
       label: result.handoff.contextLabel,
     },
+    escalation: result.escalation,
   });
 }

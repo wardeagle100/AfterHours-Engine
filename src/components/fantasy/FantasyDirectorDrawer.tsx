@@ -5,6 +5,7 @@ import { ComplianceBar } from "@/components/compliance/ComplianceBar";
 import { PaywallModal } from "@/components/player/PaywallModal";
 import { Sheet } from "@/components/ui/Sheet";
 import { confirmAge, type AgeConfirmResult } from "@/lib/ageClient";
+import type { EscalationPublic } from "@/lib/escalationMeter";
 
 type FantasyDirectorDrawerProps = {
   open: boolean;
@@ -23,8 +24,8 @@ type JobPoll = {
 };
 
 /**
- * Custom Fantasy Director drawer — storyboard (2 credits), poll status,
- * optional from-roleplay distill path.
+ * Custom Fantasy Director drawer — storyboard credits (discounted at Room 412 Key),
+ * poll status, optional from-roleplay distill path.
  */
 export function FantasyDirectorDrawer({
   open,
@@ -40,6 +41,24 @@ export function FantasyDirectorDrawer({
   const [balance, setBalance] = useState<number | null>(null);
   const [source, setSource] = useState<"prompt" | "roleplay">("prompt");
   const [ageGateOpen, setAgeGateOpen] = useState(false);
+  const [escalation, setEscalation] = useState<EscalationPublic | null>(null);
+
+  const storyboardCredits = escalation?.fantasyCosts.storyboard ?? 2;
+
+  useEffect(() => {
+    if (!open) return;
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/roleplay/persona?sessionId=${encodeURIComponent(sessionId)}`,
+        );
+        const data = (await res.json()) as { escalation?: EscalationPublic };
+        if (data.escalation) setEscalation(data.escalation);
+      } catch {
+        /* keep list prices */
+      }
+    })();
+  }, [open, sessionId]);
 
   useEffect(() => {
     if (!open || !job?.id) return;
@@ -177,7 +196,7 @@ export function FantasyDirectorDrawer({
               className="ah-name-pill"
               data-selected={source === "prompt" ? "true" : "false"}
             >
-              New prompt (2 credits)
+              New prompt ({storyboardCredits} credits)
             </button>
             <button
               type="button"
@@ -200,7 +219,8 @@ export function FantasyDirectorDrawer({
           ) : (
             <p className="text-sm text-[rgba(244,236,228,0.55)]">
               Distills your last 8 roleplay messages + active persona into the
-              shared 2-credit storyboard path.
+              shared {storyboardCredits}-credit storyboard path
+              {escalation?.fantasyDiscount ? " (Room 412 Key discount)" : ""}.
             </p>
           )}
 

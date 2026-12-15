@@ -41,6 +41,7 @@ import {
   buildRunpodWebhookUrl,
   type RunpodWebhookMode,
 } from "./runpodWebhook";
+import { fantasyCreditCost } from "./escalationMeter";
 
 export type StoryboardRequest = {
   sessionId: string;
@@ -128,6 +129,8 @@ export async function startFantasyStoryboard(
     submitRunpod?: RunpodSubmitter;
     siteUrl?: string;
     webhookSecret?: string;
+    /** Tension/Trust score — Room 412 Key unlocks fantasy credit discount. */
+    escalationScore?: number;
   },
 ): Promise<StoryboardResult> {
   const pre = preScreenFantasyPrompt(req.userPrompt);
@@ -138,17 +141,21 @@ export async function startFantasyStoryboard(
 
   const jobId = newFantasyJobId();
   const holdKey = `job_storyboard:${jobId}`;
+  const storyboardCost = fantasyCreditCost(
+    "storyboard",
+    opts?.escalationScore ?? 0,
+  );
 
   let reservedAmount = 0;
   try {
     const reserved = await reserveCredits(
       creditStore,
       req.sessionId,
-      CREDIT_COSTS.storyboard,
+      storyboardCost,
       "storyboard_hold",
       holdKey,
     );
-    reservedAmount = CREDIT_COSTS.storyboard;
+    reservedAmount = storyboardCost;
 
     const build = opts?.buildStoryboard ?? buildFantasyStoryboard;
     const decision = await build(req.userPrompt, req.chosenName);
@@ -157,7 +164,7 @@ export async function startFantasyStoryboard(
       await refundCredits(
         creditStore,
         req.sessionId,
-        CREDIT_COSTS.storyboard,
+        reservedAmount || storyboardCost,
         "storyboard_refund",
         `job_refund:${jobId}:storyboard`,
       );
@@ -185,7 +192,7 @@ export async function startFantasyStoryboard(
         error: decision.rejection_reason ?? "rejected",
         status: 422,
         creditsCharged: 0,
-        balanceCredits: reserved.balanceCredits + CREDIT_COSTS.storyboard,
+        balanceCredits: reserved.balanceCredits + (reservedAmount || storyboardCost),
       };
     }
 
@@ -223,7 +230,7 @@ export async function startFantasyStoryboard(
       rejectionReason: null,
       runpodStoryboardJobId: rp.id,
       runpodVideoJobId: null,
-      creditsReserved: CREDIT_COSTS.storyboard,
+      creditsReserved: storyboardCost,
       title: decision.title,
       scenes: decision.scenes,
       sceneArtifacts: decision.scenes.map((s) => ({
@@ -301,6 +308,7 @@ export async function startFantasyAnimate(
     submitRunpod?: RunpodSubmitter;
     siteUrl?: string;
     webhookSecret?: string;
+    escalationScore?: number;
   },
 ): Promise<AnimateResult> {
   const job = await jobStore.get(opts.jobId);
@@ -320,11 +328,15 @@ export async function startFantasyAnimate(
   }
 
   const holdKey = `job_animate:${opts.jobId}`;
+  const animateCost = fantasyCreditCost(
+    "animate",
+    opts.escalationScore ?? 0,
+  );
   try {
     const reserved = await reserveCredits(
       creditStore,
       opts.sessionId,
-      CREDIT_COSTS.animate,
+      animateCost,
       "animate_hold",
       holdKey,
     );
@@ -360,7 +372,7 @@ export async function startFantasyAnimate(
     await jobStore.update(opts.jobId, {
       status: "rendering_video",
       runpodVideoJobId: rp.id,
-      creditsReserved: job.creditsReserved + CREDIT_COSTS.animate,
+      creditsReserved: job.creditsReserved + animateCost,
     });
 
     return {
@@ -383,7 +395,7 @@ export async function startFantasyAnimate(
     await refundCredits(
       creditStore,
       opts.sessionId,
-      CREDIT_COSTS.animate,
+      animateCost,
       "animate_refund",
       `job_refund:${opts.jobId}:animate`,
     ).catch(() => undefined);
@@ -423,8 +435,16 @@ export async function handleRunpodCallback(
 
   if (failed) {
     const mode = payload.mode;
-    const amount =
-      mode === "storyboard" ? CREDIT_COSTS.storyboard : CREDIT_COSTS.animate;
+    const holdKey =
+      mode === "storyboard"
+        ? `job_storyboard:${job.id}`
+        : `job_animate:${job.id}`;
+    const hold = await creditStore.findLedgerByReference(holdKey);
+    const amount = hold
+      ? Math.abs(hold.deltaCredits)
+      : mode === "storyboard"
+        ? CREDIT_COSTS.storyboard
+        : CREDIT_COSTS.animate;
     await refundCredits(
       creditStore,
       job.sessionId,

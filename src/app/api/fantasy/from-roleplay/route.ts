@@ -6,6 +6,7 @@ import {
   getScaffoldRoleplayStore,
 } from "@/lib/fantasyStoreSingleton";
 import { startFantasyStoryboard } from "@/lib/fantasyPipeline";
+import { fantasyCreditCost } from "@/lib/escalationMeter";
 import {
   distillRoleplayToFantasyPrompt,
   isRoleplayPersona,
@@ -79,6 +80,9 @@ export async function POST(request: Request) {
     body.phoneticKey?.trim() || chosenName.toLowerCase();
   const ttsSpelling = body.ttsSpelling?.trim() || chosenName;
 
+  const escalationScore =
+    typeof session.escalationScore === "number" ? session.escalationScore : 0;
+
   const result = await startFantasyStoryboard(
     getScaffoldCreditStore(),
     getScaffoldFantasyJobStore(),
@@ -89,6 +93,7 @@ export async function POST(request: Request) {
       phoneticKey,
       ttsSpelling,
     },
+    { escalationScore },
   );
 
   if (!result.ok) {
@@ -111,7 +116,7 @@ export async function POST(request: Request) {
     title: result.title,
     scenes: result.scenes,
     balanceCredits: result.balanceCredits,
-    creditsCharged: 2,
+    creditsCharged: fantasyCreditCost("storyboard", escalationScore),
     persona,
     distilledFromMessages: messages.length,
   });
