@@ -630,3 +630,43 @@ body {
   border-color: rgba(232, 184, 125, 0.5);
   background: rgba(30, 14, 24, 0.82);
 }
+
+/* ---------- Phone presence ---------- */
+
+.hush-typing-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #e8b87d;
+  opacity: 0.35;
+  animation: hush-typing 1.15s ease-in-out infinite;
+}
+
+.hush-typing-dot:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.hush-typing-dot:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+@keyframes hush-typing {
+  0%,
+  70%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0) scale(0.9);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hush-typing-dot {
+    animation: none !important;
+    opacity: 0.7;
+  }
+}

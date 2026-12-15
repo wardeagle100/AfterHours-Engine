@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 import { ComplianceBar } from "@/components/compliance/ComplianceBar";
 import { confirmAge, type AgeConfirmResult } from "@/lib/ageClient";
 import { PaywallModal } from "@/components/player/PaywallModal";
@@ -9,6 +10,20 @@ import { Sheet } from "@/components/ui/Sheet";
 import { siteConfig } from "@/config/siteConfig";
 import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
 import { inWorldError, turnsLeftLabel } from "@/lib/inWorldCopy";
+import {
+  armPresenceFx,
+  messageLandFeedback,
+  setPresenceMuted,
+  usePresenceMuted,
+} from "@/lib/presenceFx";
+import {
+  DELIVERED_AFTER_MS,
+  READ_AFTER_MS,
+  receiptForHistory,
+  typingHoldMs,
+  type ReceiptState,
+} from "@/lib/phonePresence";
+import { Receipt, TypingIndicator } from "./PresenceBits";
 
 type Persona = "hotel_stranger" | "executive_suite" | "forbidden_ex";
 
@@ -30,7 +45,18 @@ type RoleplayDrawerProps = {
   open: boolean;
   onClose: () => void;
   sessionId: string;
+  /** Set when the Phone was opened from a story choice (incoming-text banner). */
+  handoff?: { persona: Persona; label: string } | null;
 };
+
+function withoutKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
+  const next = { ...rec };
+  delete next[key];
+  return next;
+}
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 const PERSONA_LABELS: Record<Persona, string> = {
   hotel_stranger: "Hotel stranger",
@@ -59,6 +85,7 @@ export function RoleplayDrawer({
   open,
   onClose,
   sessionId,
+  handoff = null,
 }: RoleplayDrawerProps) {
   const [persona, setPersona] = useState<Persona>("hotel_stranger");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -74,8 +101,21 @@ export function RoleplayDrawer({
   const [ageGateOpen, setAgeGateOpen] = useState(false);
   const [ageClickwrap, setAgeClickwrap] = useState(false);
   const [ageVerified, setAgeVerified] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
+  const [freshIds, setFreshIds] = useState<Set<string>>(() => new Set());
+  const muted = usePresenceMuted();
+  const threadEnd = useRef<HTMLDivElement | null>(null);
 
   const voiceCredits = siteConfig.roleplay.voiceNoteCredits;
+
+  useEffect(() => {
+    armPresenceFx();
+  }, []);
+
+  useEffect(() => {
+    threadEnd.current?.scrollIntoView?.({ block: "end" });
+  }, [messages.length, typing, cliffhanger]);
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +123,11 @@ export function RoleplayDrawer({
       const res = await fetch("/api/roleplay/persona");
       const data = (await res.json()) as { disclosure?: string };
       if (data.disclosure) setDisclosure(data.disclosure);
-      await refreshHistory();
+      if (handoff && handoff.persona !== persona) {
+        await selectPersona(handoff.persona);
+      } else {
+        await refreshHistory();
+      }
       await refreshSessionGates();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,6 +212,42 @@ export function RoleplayDrawer({
     if (!message || busy) return;
     setBusy(true);
     setError(null);
+
+    const tempId = `local_${Date.now()}`;
+    const startedAt = Date.now();
+    const setReceipt = (id: string, state: ReceiptState) =>
+      setReceipts((r) => ({ ...r, [id]: state }));
+    setMessages((m) => [
+      ...m,
+      { id: tempId, role: "user", content: message, persona },
+    ]);
+    setReceipt(tempId, "sent");
+    setInput("");
+    let typingStartedAt: number | null = null;
+    const startTyping = () => {
+      if (typingStartedAt === null) typingStartedAt = Date.now();
+      setTyping(true);
+    };
+    const deliveredTimer = window.setTimeout(
+      () => setReceipt(tempId, "delivered"),
+      DELIVERED_AFTER_MS,
+    );
+    const readTimer = window.setTimeout(() => {
+      setReceipt(tempId, "read");
+      startTyping();
+    }, READ_AFTER_MS);
+    const stopTimers = () => {
+      window.clearTimeout(deliveredTimer);
+      window.clearTimeout(readTimer);
+    };
+    const rollback = () => {
+      stopTimers();
+      setTyping(false);
+      setMessages((m) => m.filter((x) => x.id !== tempId));
+      setReceipts((r) => withoutKey(r, tempId));
+      setInput(message);
+    };
+
     try {
       const res = await fetch("/api/roleplay/turn", {
         method: "POST",
@@ -182,6 +262,8 @@ export function RoleplayDrawer({
       const data = (await res.json()) as {
         ok: boolean;
         error?: string;
+        userMessage?: Message;
+        assistantMessage?: Message;
         turnsRemaining?: number;
         disclosure?: string;
         cliffhanger?: Cliffhanger | null;
@@ -189,6 +271,7 @@ export function RoleplayDrawer({
         requires?: string;
       };
       if (!data.ok) {
+        rollback();
         if (data.requires === "age_gate") {
           setAgeGateOpen(true);
           return;
@@ -199,7 +282,31 @@ export function RoleplayDrawer({
         }
         return;
       }
-      setInput("");
+
+      // Let the receipts play out even when the reply comes back instantly,
+      // then hold "typing" for a beat proportional to the reply.
+      const sinceSend = Date.now() - startedAt;
+      if (sinceSend < READ_AFTER_MS) await sleep(READ_AFTER_MS - sinceSend);
+      stopTimers();
+      const realUserId = data.userMessage?.id ?? tempId;
+      setReceipts((r) => ({ ...withoutKey(r, tempId), [realUserId]: "read" }));
+      startTyping();
+      const reply = data.assistantMessage?.content ?? "";
+      const typedFor = Date.now() - (typingStartedAt ?? Date.now());
+      await sleep(Math.max(0, typingHoldMs(reply) - typedFor));
+      setTyping(false);
+
+      if (data.userMessage && data.assistantMessage) {
+        const assistant = data.assistantMessage;
+        const user = data.userMessage;
+        setMessages((m) => [
+          ...m.filter((x) => x.id !== tempId && x.id !== user.id),
+          user,
+          assistant,
+        ]);
+        setFreshIds((f) => new Set(f).add(assistant.id));
+        messageLandFeedback();
+      }
       if (typeof data.turnsRemaining === "number") {
         setTurnsRemaining(data.turnsRemaining);
       }
@@ -209,7 +316,12 @@ export function RoleplayDrawer({
         openTeasePaywall();
       }
       await refreshHistory();
+    } catch {
+      rollback();
+      setError(inWorldError("turn_failed"));
     } finally {
+      stopTimers();
+      setTyping(false);
       setBusy(false);
     }
   }
@@ -235,6 +347,8 @@ export function RoleplayDrawer({
     return result;
   }
 
+  const lastReceipt = receiptForHistory(messages, receipts);
+
   return (
     <>
       <Sheet
@@ -254,13 +368,47 @@ export function RoleplayDrawer({
               Chat with Elena
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full px-3 py-1.5 text-xs uppercase tracking-[0.14em] text-[rgba(244,236,228,0.5)] transition hover:text-[#f6dcb4]"
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPresenceMuted(!muted)}
+              className="grid h-8 w-8 place-items-center rounded-full text-[rgba(244,236,228,0.5)] transition hover:text-[#f6dcb4]"
+              aria-label={muted ? "Unmute message sounds" : "Mute message sounds"}
+              aria-pressed={muted}
+              title={muted ? "Sounds off" : "Sounds on"}
+              data-testid="phone-mute-toggle"
+              data-muted={muted ? "true" : "false"}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M2.5 6v4h2.6L8.5 12.8V3.2L5.1 6H2.5Z" />
+                {muted ? (
+                  <path d="m11 6 3.5 4M14.5 6 11 10" />
+                ) : (
+                  <>
+                    <path d="M10.8 6.2a2.6 2.6 0 0 1 0 3.6" />
+                    <path d="M12.6 4.6a5 5 0 0 1 0 6.8" />
+                  </>
+                )}
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full px-3 py-1.5 text-xs uppercase tracking-[0.14em] text-[rgba(244,236,228,0.5)] transition hover:text-[#f6dcb4]"
+            >
+              Close
+            </button>
+          </div>
         </header>
 
         <div className="flex gap-2 overflow-x-auto border-b border-[rgba(232,184,125,0.08)] px-5 py-3">
@@ -283,7 +431,18 @@ export function RoleplayDrawer({
           </p>
         ) : null}
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+        <div
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4"
+          data-testid="phone-thread"
+        >
+          {handoff ? (
+            <p
+              className="mx-auto w-fit rounded-full border border-[rgba(232,184,125,0.22)] bg-[rgba(6,3,8,0.4)] px-3 py-1 text-[10.5px] uppercase tracking-[0.16em] text-[#e8b87d]"
+              data-testid="handoff-context"
+            >
+              {handoff.label}
+            </p>
+          ) : null}
           {messages.length === 0 ? (
             <p className="text-sm text-[rgba(244,236,228,0.5)]">
               {turnsRemaining === 0
@@ -292,36 +451,51 @@ export function RoleplayDrawer({
             </p>
           ) : (
             messages.map((m) => (
-              <div
-                key={m.id}
-                className={`rounded-2xl px-3 py-2 text-sm ${
-                  m.role === "user"
-                    ? "ml-8 border border-[rgba(217,56,90,0.28)] bg-[rgba(217,56,90,0.16)] text-[#f6ecdf]"
-                    : "mr-8 border border-[rgba(232,184,125,0.1)] bg-[rgba(255,255,255,0.045)] text-[#f6ecdf]/85"
-                }`}
-              >
-                <p className="mb-1 text-[10px] uppercase tracking-wider text-white/35">
-                  {m.role === "user" ? "You" : "Elena"}
-                  {m.voiceNoteStatus === "queued"
-                    ? " · voice on the way"
-                    : m.voiceNoteStatus === "ready"
-                      ? " · voice note"
-                      : ""}
-                </p>
-                <p
-                  className={`whitespace-pre-wrap ${
-                    cliffhanger?.kind === "blurred_teaser" &&
-                    m.role === "assistant" &&
-                    m.content.includes("blurred")
-                      ? "ah-blur-tease"
-                      : ""
-                  }`}
+                <motion.div
+                  key={m.id}
+                  initial={
+                    freshIds.has(m.id) ? { opacity: 0, y: 10, scale: 0.97 } : false
+                  }
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ type: "spring", damping: 24, stiffness: 340 }}
+                  className={m.role === "user" ? "ml-8" : "mr-8"}
+                  data-testid={m.role === "user" ? "msg-user" : "msg-elena"}
                 >
-                  {m.content}
-                </p>
-              </div>
+                  <div
+                    className={`rounded-2xl px-3 py-2 text-sm ${
+                      m.role === "user"
+                        ? "border border-[rgba(217,56,90,0.28)] bg-[rgba(217,56,90,0.16)] text-[#f6ecdf]"
+                        : "border border-[rgba(232,184,125,0.1)] bg-[rgba(255,255,255,0.045)] text-[#f6ecdf]/85"
+                    }`}
+                  >
+                    <p className="mb-1 text-[10px] uppercase tracking-wider text-white/35">
+                      {m.role === "user" ? "You" : "Elena"}
+                      {m.voiceNoteStatus === "queued"
+                        ? " · voice on the way"
+                        : m.voiceNoteStatus === "ready"
+                          ? " · voice note"
+                          : ""}
+                    </p>
+                    <p
+                      className={`whitespace-pre-wrap ${
+                        cliffhanger?.kind === "blurred_teaser" &&
+                        m.role === "assistant" &&
+                        m.content.includes("blurred")
+                          ? "ah-blur-tease"
+                          : ""
+                      }`}
+                    >
+                      {m.content}
+                    </p>
+                  </div>
+                  {lastReceipt?.id === m.id ? (
+                    <Receipt state={lastReceipt.state} />
+                  ) : null}
+                </motion.div>
             ))
           )}
+
+          {typing ? <TypingIndicator /> : null}
 
           {cliffhanger ? (
             <div className="ah-glass space-y-3 rounded-2xl p-4">
@@ -346,6 +520,7 @@ export function RoleplayDrawer({
               </button>
             </div>
           ) : null}
+          <div ref={threadEnd} />
         </div>
 
         {error ? <p className="px-5 text-sm text-[#ff8fa5]">{error}</p> : null}

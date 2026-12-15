@@ -38,6 +38,8 @@ type EpisodePlayerProps = {
   sessionId: string;
   slug?: string;
   displayName: string;
+  /** Fired after the server accepts a story choice (drives the Phone handoff). */
+  onChoice?: (choiceId: string) => void;
 };
 
 type SessionSnapshot = {
@@ -119,6 +121,7 @@ export function EpisodePlayer({
   sessionId,
   slug = "room-412-ep-1",
   displayName,
+  onChoice,
 }: EpisodePlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -428,6 +431,7 @@ export function EpisodePlayer({
       return;
     }
 
+    onChoice?.(choiceId);
     if (data.nextNodeId) {
       await loadNode(data.nextNodeId);
     }
