@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { RegulatedNotices } from "@/components/compliance/StateHealthNotices";
 import { CreditsSheet } from "@/components/nav/CreditsSheet";
+import {
+  IncomingTextBanner,
+  type IncomingText,
+} from "@/components/nav/IncomingTextBanner";
 import { NavDock, type DockTarget } from "@/components/nav/NavDock";
 import { EpisodePlayer } from "@/components/player/EpisodePlayer";
 import { RoleplayDrawer } from "@/components/roleplay/RoleplayDrawer";
@@ -17,6 +21,11 @@ import {
 import { trackFunnelEventClient } from "@/lib/funnelAnalytics";
 import { inWorldError } from "@/lib/inWorldCopy";
 import { confirmAge } from "@/lib/ageClient";
+import {
+  HANDOFF_BANNER_DELAY_MS,
+  isHandoffChoice,
+} from "@/lib/phonePresence";
+import { armPresenceFx, messageLandFeedback } from "@/lib/presenceFx";
 
 type BootSession = {
   sessionId: string;
@@ -28,6 +37,11 @@ type PreviewVariant = {
   phoneticKey: string;
   label: string;
   previewUrl: string;
+};
+
+type HandoffContext = {
+  persona: "hotel_stranger" | "executive_suite" | "forbidden_ex";
+  label: string;
 };
 
 /**
@@ -44,6 +58,21 @@ export function HomeExperience() {
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [variants, setVariants] = useState<PreviewVariant[]>([]);
   const [selectedPhonetic, setSelectedPhonetic] = useState<string | null>(null);
+  const [banner, setBanner] = useState<IncomingText | null>(null);
+  const [handoff, setHandoff] = useState<HandoffContext | null>(null);
+  const handoffTimer = useRef<number | null>(null);
+  const pendingHandoff = useRef<HandoffContext | null>(null);
+
+  useEffect(() => {
+    armPresenceFx();
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (handoffTimer.current) window.clearTimeout(handoffTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     captureAttributionInBrowser(window.location.search);
@@ -171,6 +200,53 @@ export function HomeExperience() {
     if (target === "story") window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  /**
+   * Story → Phone: a whitelisted video choice ("Take the key") asks the server
+   * to write Elena's text into the thread (age-gated server-side, free), then
+   * an incoming-text banner lands once the cut has played. Tapping it opens
+   * the Phone with the story context.
+   */
+  const handleStoryChoice = useCallback(
+    (choiceId: string) => {
+      if (!session || !isHandoffChoice(choiceId) || roleplayOpen) return;
+      void (async () => {
+        try {
+          const res = await fetch("/api/roleplay/handoff", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: session.sessionId, choiceId }),
+          });
+          const data = (await res.json()) as {
+            ok: boolean;
+            message?: { id: string; content: string };
+            context?: HandoffContext;
+          };
+          if (!data.ok || !data.message || !data.context) return;
+          const { message, context } = data;
+          if (handoffTimer.current) window.clearTimeout(handoffTimer.current);
+          handoffTimer.current = window.setTimeout(() => {
+            pendingHandoff.current = context;
+            setBanner({ id: message.id, from: "Elena", preview: message.content });
+            messageLandFeedback();
+          }, HANDOFF_BANNER_DELAY_MS);
+        } catch {
+          /* the Phone dock item still works; the banner is a bonus */
+        }
+      })();
+    },
+    [session, roleplayOpen],
+  );
+
+  const openPhoneFromBanner = useCallback(() => {
+    setHandoff(pendingHandoff.current);
+    setBanner(null);
+    setFantasyOpen(false);
+    setCreditsOpen(false);
+    setRoleplayOpen(true);
+  }, []);
+
+  const dismissBanner = useCallback(() => setBanner(null), []);
+
   const inputClass =
     "w-full rounded-2xl border border-[rgba(232,184,125,0.2)] bg-[rgba(6,3,8,0.55)] px-4 py-3.5 text-[0.95rem] text-[#f6ecdf] outline-none transition placeholder:text-[rgba(244,236,228,0.32)] focus:border-[rgba(232,184,125,0.65)] focus:shadow-[0_0_0_3px_rgba(232,184,125,0.12)]";
 
@@ -275,6 +351,7 @@ export function HomeExperience() {
           <EpisodePlayer
             sessionId={session.sessionId}
             displayName={session.displayName}
+            onChoice={handleStoryChoice}
           />
           <div className="mt-5 empty:hidden">
             <RegulatedNotices variant="landing" />
@@ -285,10 +362,19 @@ export function HomeExperience() {
       {session ? (
         <>
           <NavDock active={dockActive} onSelect={selectDock} />
+          <IncomingTextBanner
+            message={roleplayOpen ? null : banner}
+            onOpen={openPhoneFromBanner}
+            onDismiss={dismissBanner}
+          />
           <RoleplayDrawer
             open={roleplayOpen}
-            onClose={() => setRoleplayOpen(false)}
+            onClose={() => {
+              setRoleplayOpen(false);
+              setHandoff(null);
+            }}
             sessionId={session.sessionId}
+            handoff={handoff}
           />
           <FantasyDirectorDrawer
             open={fantasyOpen}
