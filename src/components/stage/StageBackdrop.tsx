@@ -8,18 +8,6 @@ import { VOICE_BIN_COUNT, voiceBus } from "@/lib/voiceBus";
 
 const RING_STEPS = 64;
 
-/** Feathers the portrait's edges into the page so it never shows a hard rectangle. */
-const EDGE_FADE = [
-  "linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%)",
-  "linear-gradient(to bottom, transparent 0%, #000 8%, #000 80%, transparent 100%)",
-].join(", ");
-const EDGE_FADE_STYLE = {
-  WebkitMaskImage: EDGE_FADE,
-  maskImage: EDGE_FADE,
-  WebkitMaskComposite: "source-in",
-  maskComposite: "intersect",
-} as const;
-
 /**
  * Fixed, full-bleed "Velvet Noir" stage: ambient plum room, backlit silhouette
  * photo standing in the glowing Room 412 doorway, drifting embers, film grain, mouse/gyro parallax and
@@ -140,8 +128,7 @@ export function StageBackdrop() {
         <div
           ref={sceneRef}
           data-testid="stage-silhouette"
-          className="absolute -top-[13.5vh] left-[calc(50%-32.34vh)] h-[115vh] w-[64.69vh] will-change-transform lg:left-[calc(64%-32.34vh)]"
-          style={EDGE_FADE_STYLE}
+          className="stage-figure will-change-transform"
         >
           <div data-layer="figure" className="stage-breathe absolute inset-0">
             <Image

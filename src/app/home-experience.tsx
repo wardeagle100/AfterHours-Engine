@@ -172,14 +172,14 @@ export function HomeExperience() {
   }
 
   const inputClass =
-    "w-full rounded-2xl border border-[rgba(232,184,125,0.2)] bg-[rgba(6,3,8,0.55)] px-4 py-3.5 text-[0.95rem] text-[#f6ecdf] outline-none transition placeholder:text-[rgba(244,236,228,0.32)] focus:border-[rgba(232,184,125,0.65)] focus:shadow-[0_0_0_3px_rgba(232,184,125,0.12)]";
+    "w-full rounded-2xl border border-[rgba(232,184,125,0.2)] bg-[rgba(6,3,8,0.55)] px-4 py-3 text-[0.95rem] lg:py-3.5 text-[#f6ecdf] outline-none transition placeholder:text-[rgba(244,236,228,0.32)] focus:border-[rgba(232,184,125,0.65)] focus:shadow-[0_0_0_3px_rgba(232,184,125,0.12)]";
 
   return (
     <MotionConfig reducedMotion="user">
       {!session ? (
-        <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-[460px] flex-col justify-center px-5 py-12 lg:ml-[7vw] lg:mr-auto">
+        <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-[460px] flex-col justify-between px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4 lg:ml-[7vw] lg:justify-center lg:py-12 lg:mr-auto">
           <motion.div
-            className="mb-8 text-center"
+            className="text-center lg:mb-8"
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
@@ -194,24 +194,25 @@ export function HomeExperience() {
               <span aria-hidden className="h-2.5 w-px bg-[rgba(232,184,125,0.35)]" />
               AI-generated fiction
             </span>
-            <h1 className="hush-display mt-6 text-[clamp(3.6rem,17vw,5.4rem)] italic leading-[0.9]">
+            <h1 className="hush-display mt-2.5 text-[clamp(2.5rem,11vw,3.2rem)] italic leading-[0.9] lg:mt-6 lg:text-[clamp(3.6rem,17vw,5.4rem)]">
               Hush <span className="text-[#e8b87d]">412</span>
             </h1>
-            <p className="hush-eyebrow mt-4">{siteConfig.studio.tagline}</p>
+            <p className="hush-eyebrow mt-2 lg:mt-4">{siteConfig.studio.tagline}</p>
           </motion.div>
 
+          <div className="lg:contents">
           <motion.section
-            className="hush-glass space-y-4 rounded-[1.75rem] p-5"
+            className="hush-glass space-y-2.5 rounded-[1.5rem] p-4 lg:space-y-4 lg:rounded-[1.75rem] lg:p-5"
             initial={{ opacity: 0, y: 26 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.9, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
             aria-label="Enter"
           >
             <div>
-              <h2 className="hush-display text-[1.75rem] italic leading-tight">
+              <h2 className="hush-display text-[1.35rem] italic leading-tight lg:text-[1.75rem]">
                 Who’s knocking?
               </h2>
-              <p className="mt-1 text-[13px] text-[rgba(244,236,228,0.55)]">
+              <p className="mt-0.5 text-[12.5px] text-[rgba(244,236,228,0.62)] lg:mt-1 lg:text-[13px]">
                 Elena will say your name. Tap a pill to hear how.
               </p>
             </div>
@@ -227,7 +228,7 @@ export function HomeExperience() {
               }}
             />
             {variants.length ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5 lg:gap-2">
                 {variants.map((v) => (
                   <button
                     key={v.phoneticKey}
@@ -250,11 +251,11 @@ export function HomeExperience() {
               type="button"
               disabled={booting || !nameInput.trim()}
               onClick={() => void startSession()}
-              className="hush-btn hush-btn--primary hush-beam w-full py-4"
+              className="hush-btn hush-btn--primary hush-beam w-full py-3.5 lg:py-4"
             >
               {booting ? "Opening Room 412…" : "Enter Room 412 (18+)"}
             </button>
-            <p className="text-center text-[11px] leading-snug text-[rgba(244,236,228,0.42)]">
+            <p className="text-center text-[10.5px] leading-snug text-[rgba(244,236,228,0.58)] lg:text-[11px] lg:text-[rgba(244,236,228,0.42)]">
               By entering you confirm you are {siteConfig.compliance.viewerMinimumAge} or older.
               Every character is a fictional adult; voices and imagery are
               AI-generated.
@@ -266,8 +267,9 @@ export function HomeExperience() {
             ) : null}
           </motion.section>
 
-          <div className="mt-6 empty:hidden">
+          <div className="mt-3 empty:hidden lg:mt-6">
             <RegulatedNotices variant="landing" />
+          </div>
           </div>
         </div>
       ) : (

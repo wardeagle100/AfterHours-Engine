@@ -534,7 +534,7 @@ export function EpisodePlayer({
           />
 
           {!live && node ? (
-            <div className="pointer-events-none absolute inset-x-5 top-6 z-10 text-center">
+            <div className="pointer-events-none absolute inset-x-5 top-6 z-10 hidden text-center lg:block">
               <p className="hush-eyebrow">Now entering</p>
               <p className="hush-display mt-1.5 text-[1.6rem] italic leading-tight">
                 {node.title}
@@ -545,7 +545,7 @@ export function EpisodePlayer({
           {!playing && !endChoicesVisible && !completionVisible ? (
             <button
               type="button"
-              className="group absolute inset-0 z-20 flex items-center justify-center"
+              className="group absolute inset-0 z-20 flex items-end justify-center pb-28 lg:items-center lg:pb-0"
               onClick={togglePlay}
               aria-label="Play"
             >
@@ -561,7 +561,7 @@ export function EpisodePlayer({
             {endChoicesVisible && node ? (
               <motion.div
                 key={`choices-${node.id}`}
-                className="absolute inset-x-0 bottom-0 z-30 px-4 pb-24 pt-28"
+                className="absolute inset-x-0 bottom-0 z-30 px-4 pb-24 pt-8 lg:pt-28"
                 style={{
                   background:
                     "linear-gradient(to top, rgba(6,3,8,0.94) 20%, rgba(6,3,8,0.6) 65%, transparent)",
@@ -574,11 +574,11 @@ export function EpisodePlayer({
               >
                 <motion.p
                   variants={choiceItem}
-                  className="hush-eyebrow mb-3 text-center"
+                  className="hush-eyebrow mb-2 text-center lg:mb-3"
                 >
                   Your Move
                 </motion.p>
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2 lg:gap-2.5">
                   {node.choices.map((c) => (
                     <motion.button
                       key={c.id}
@@ -598,7 +598,7 @@ export function EpisodePlayer({
             {completionVisible ? (
               <motion.div
                 key="completion"
-                className="absolute inset-x-0 bottom-0 z-30 px-4 pb-24 pt-24"
+                className="absolute inset-x-0 bottom-0 z-30 px-4 pb-24 pt-8 lg:pt-24"
                 style={{
                   background:
                     "linear-gradient(to top, rgba(6,3,8,0.95) 30%, transparent)",

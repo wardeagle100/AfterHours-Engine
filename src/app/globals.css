@@ -348,6 +348,15 @@ body {
     0 0 90px rgba(217, 56, 90, 0.1);
 }
 
+@media (max-width: 1023.98px) {
+  .ah-video-frame[data-live="false"] {
+    border-color: transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
 .ah-video-frame video {
   position: absolute;
   inset: 0;
@@ -419,6 +428,43 @@ body {
   }
   100% {
     transform: translate(0, 0);
+  }
+}
+
+/*
+ * Hero portrait (576x1024). Desktop: tall column on the right with soft linear
+ * edge fades. Mobile: sized so the whole figure (raised hands to raised knee,
+ * ~36.6% of the image height) fits between the headline and the bottom sheet,
+ * with the doorway's own edges feathered away so no box shows.
+ */
+.stage-figure {
+  --fig-h: 115vh;
+  position: absolute;
+  height: var(--fig-h);
+  width: calc(var(--fig-h) * 0.5625);
+  top: calc(var(--fig-h) * -0.1174);
+  left: calc(64% - var(--fig-h) * 0.28125);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 8%, #000 80%, transparent 100%);
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 8%, #000 80%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+@media (max-width: 1023.98px) {
+  .stage-figure {
+    --fig-h: clamp(80vh, calc((100dvh - 450px) / 0.366), 128vh);
+    top: calc(150px - var(--fig-h) * 0.239);
+    left: calc(50% - var(--fig-h) * 0.30375);
+    -webkit-mask-image:
+      linear-gradient(to right, transparent 27.8%, #000 41%, #000 63%, transparent 72%),
+      linear-gradient(to bottom, transparent 16.6%, #000 25%, #000 72%, transparent 83%);
+    mask-image:
+      linear-gradient(to right, transparent 27.8%, #000 41%, #000 63%, transparent 72%),
+      linear-gradient(to bottom, transparent 16.6%, #000 25%, #000 72%, transparent 83%);
   }
 }
 
@@ -568,7 +614,7 @@ body {
   background: rgba(18, 10, 16, 0.7);
   backdrop-filter: blur(18px) saturate(1.1);
   -webkit-backdrop-filter: blur(18px) saturate(1.1);
-  padding: 1rem 1.15rem;
+  padding: 0.85rem 1.1rem;
   text-align: left;
   font-size: 0.95rem;
   font-weight: 500;
