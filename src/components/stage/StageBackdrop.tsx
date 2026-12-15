@@ -2,14 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EmberCanvas } from "./EmberCanvas";
-import { AURA, SilhouetteScene } from "./SilhouetteScene";
+import Image from "next/image";
+import { AURA, STAGE_IMAGE_SIZE, VoiceAura } from "./VoiceAura";
 import { VOICE_BIN_COUNT, voiceBus } from "@/lib/voiceBus";
 
 const RING_STEPS = 64;
 
+/** Feathers the portrait's edges into the page so it never shows a hard rectangle. */
+const EDGE_FADE = [
+  "linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%)",
+  "linear-gradient(to bottom, transparent 0%, #000 8%, #000 80%, transparent 100%)",
+].join(", ");
+const EDGE_FADE_STYLE = {
+  WebkitMaskImage: EDGE_FADE,
+  maskImage: EDGE_FADE,
+  WebkitMaskComposite: "source-in",
+  maskComposite: "intersect",
+} as const;
+
 /**
  * Fixed, full-bleed "Velvet Noir" stage: ambient plum room, backlit silhouette
- * by the Room 412 doorway, drifting embers, film grain, mouse/gyro parallax and
+ * photo standing in the glowing Room 412 doorway, drifting embers, film grain, mouse/gyro parallax and
  * the reactive voice aura. Everything pauses when the tab is hidden and goes
  * static under prefers-reduced-motion.
  */
@@ -126,14 +139,42 @@ export function StageBackdrop() {
       >
         <div
           ref={sceneRef}
-          className="absolute -inset-[3%] will-change-transform bottom-[7%] lg:left-[14%]"
+          data-testid="stage-silhouette"
+          className="absolute -top-[13.5vh] left-[calc(50%-32.34vh)] h-[115vh] w-[64.69vh] will-change-transform lg:left-[calc(64%-32.34vh)]"
+          style={EDGE_FADE_STYLE}
         >
-          <SilhouetteScene
-            className="h-full w-full"
-            preserve={slice ? "slice" : "meet"}
-            auraPathRef={auraPath}
-            auraGlowRef={auraGlow}
-          />
+          <div data-layer="figure" className="stage-breathe absolute inset-0">
+            <Image
+              src="/images/room-412-silhouette-doorway.jpg"
+              alt="Backlit silhouette of Elena standing in the glowing doorway of Room 412 with her arms raised"
+              width={STAGE_IMAGE_SIZE.width}
+              height={STAGE_IMAGE_SIZE.height}
+              priority
+              sizes="576px"
+              className="h-full w-full object-cover"
+              style={{ objectPosition: "50% 50%" }}
+            />
+            <div
+              aria-hidden
+              className="stage-flicker absolute inset-0"
+              style={{
+                mixBlendMode: "screen",
+                background:
+                  "radial-gradient(ellipse 34% 30% at 50% 48%, rgba(255,190,120,0.2), transparent 70%)",
+              }}
+            />
+            <div aria-hidden className="absolute left-[27.8%] top-[16.6%] h-[66.4%] w-[44.3%] overflow-hidden">
+              <div
+                className="stage-sweep absolute inset-y-0 left-[20%] w-[60%] opacity-0"
+                style={{
+                  mixBlendMode: "screen",
+                  background:
+                    "linear-gradient(90deg, transparent, rgba(255,226,184,0.26) 50%, transparent)",
+                }}
+              />
+            </div>
+            <VoiceAura auraPathRef={auraPath} auraGlowRef={auraGlow} />
+          </div>
         </div>
         <div ref={emberRef} className="absolute inset-0 will-change-transform">
           <EmberCanvas slice={slice} />
