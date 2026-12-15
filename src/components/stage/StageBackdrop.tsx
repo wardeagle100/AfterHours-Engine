@@ -145,7 +145,7 @@ export function StageBackdrop() {
         >
           <div data-layer="figure" className="stage-breathe absolute inset-0">
             <Image
-              src="/images/room-412-silhouette-doorway.jpg"
+              src="/images/room-412-silhouette-doorway-v2.jpg"
               alt="Backlit silhouette of Elena standing in the glowing doorway of Room 412 with her arms raised"
               width={STAGE_IMAGE_SIZE.width}
               height={STAGE_IMAGE_SIZE.height}
