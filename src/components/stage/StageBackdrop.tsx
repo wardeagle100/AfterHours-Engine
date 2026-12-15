@@ -126,7 +126,7 @@ export function StageBackdrop() {
       >
         <div
           ref={sceneRef}
-          className="absolute -inset-[3%] will-change-transform lg:left-[14%]"
+          className="absolute -inset-[3%] will-change-transform bottom-[7%] lg:left-[14%]"
         >
           <SilhouetteScene
             className="h-full w-full"
@@ -143,6 +143,13 @@ export function StageBackdrop() {
           style={{
             background:
               "radial-gradient(ellipse 90% 80% at 50% 45%, transparent 40%, rgba(3,1,5,0.78) 100%)",
+          }}
+        />
+        <div
+          className="absolute inset-0 lg:hidden"
+          style={{
+            background:
+              "radial-gradient(ellipse 85% 14% at 50% 33%, rgba(8,3,9,0.7), rgba(8,3,9,0.35) 60%, transparent 100%)",
           }}
         />
       </div>

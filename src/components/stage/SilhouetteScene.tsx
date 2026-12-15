@@ -2,50 +2,145 @@
 
 import type { Ref } from "react";
 
+type Pt = readonly [number, number];
+
+/** Closed Catmull-Rom spline through `pts`, emitted as cubic Béziers. */
+function smooth(pts: readonly Pt[], tension = 1 / 6): string {
+  const n = pts.length;
+  const f = (v: number) => v.toFixed(1);
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 0; i < n; i += 1) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    d += `C${f(p1[0] + (p2[0] - p0[0]) * tension)} ${f(p1[1] + (p2[1] - p0[1]) * tension)} ${f(
+      p2[0] - (p3[0] - p1[0]) * tension,
+    )} ${f(p2[1] - (p3[1] - p1[1]) * tension)} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return `${d}Z`;
+}
+
+/** Pose scale about the planted foot so the figure keeps the old stage height. */
+const SCALE = 1.1;
+const PIVOT: Pt = [250, 930];
+const SHIFT_X = -38;
+
+/** Upper body leans back from the waist; weight fades to zero by the hips. */
+const LEAN = (10 * Math.PI) / 180;
+const WAIST: Pt = [237, 560];
+const bend = ([x, y]: Pt): Pt => {
+  const t = Math.min(1, Math.max(0, (WAIST[1] - y) / 160));
+  const a = LEAN * t * t * (3 - 2 * t);
+  const dx = x - WAIST[0];
+  const dy = y - WAIST[1];
+  return [WAIST[0] + dx * Math.cos(a) - dy * Math.sin(a), WAIST[1] + dx * Math.sin(a) + dy * Math.cos(a)];
+};
+const fit = (pts: readonly Pt[]): Pt[] =>
+  pts.map((p) => {
+    const [x, y] = bend(p);
+    return [PIVOT[0] + (x - PIVOT[0]) * SCALE + SHIFT_X, PIVOT[1] - (PIVOT[1] - y) * SCALE];
+  });
+const shape = (pts: readonly Pt[], tension?: number) => smooth(fit(pts), tension);
+
 /** Aura ring geometry (SVG user units), centred on the figure's chest. */
-export const AURA = { cx: 258, cy: 352, inner: 86, max: 46 } as const;
+const CHEST = fit([[224, 430]])[0];
+export const AURA = { cx: CHEST[0], cy: CHEST[1], inner: 72, max: 44 } as const;
 
-const HEAD =
-  "M 250 160 C 271 160 285 178 285 204 C 285 222 281 236 274 247 C 270 254 266 258 262 264 L 240 264 C 236 258 232 254 228 247 C 221 236 215 222 215 204 C 215 178 229 160 250 160 Z";
+/** Profile head (faces up-left, tilted back ~52deg). Local coords, face toward -x. */
+const HEAD_LOCAL: Pt[] = [
+  [0, -36], [-10, -34], [-15, -26], [-17, -14], [-17, -6], [-24, 5], [-20, 9], [-17, 14],
+  [-19, 20], [-16, 27], [-19, 32], [-14, 39], [-5, 42], [7, 41], [20, 36], [28, 22],
+  [32, 6], [30, -14], [19, -30],
+];
+const HEAD_CENTER: Pt = [300, 282];
+const HEAD_ROT = (56 * Math.PI) / 180;
+const HEAD_SCALE = 1.2;
+const HEAD_PTS: Pt[] = HEAD_LOCAL.map(([x, y]) => {
+  const sx = x * HEAD_SCALE;
+  const sy = y * HEAD_SCALE;
+  return [
+    HEAD_CENTER[0] + sx * Math.cos(HEAD_ROT) - sy * Math.sin(HEAD_ROT),
+    HEAD_CENTER[1] + sx * Math.sin(HEAD_ROT) + sy * Math.cos(HEAD_ROT),
+  ];
+});
 
-/** Long lock falling over the shadow-side shoulder. */
-const HAIR =
-  "M 234 163 C 214 170 203 194 205 224 C 207 254 203 282 190 310 C 185 321 193 331 204 324 C 224 313 234 290 233 262 C 227 246 223 226 225 204 C 226 188 231 174 240 166 Z";
+const HEAD = shape(HEAD_PTS);
 
-/** Loose strand catching the doorway light. */
-const HAIR_LIGHT =
-  "M 279 178 C 290 196 291 226 283 248 C 293 238 300 214 295 194 C 292 184 286 178 279 178 Z";
+/** Hair falling away from the tilted head, rim-lit by the doorway. */
+const HAIR = shape([
+  [326, 248], [345, 254], [359, 284], [361, 330], [351, 372], [347, 410], [341, 432],
+  [334, 404], [331, 360], [329, 330], [319, 312],
+]);
 
-const NECK = "M 238 252 L 263 252 L 268 274 L 232 274 Z";
+type Joint = readonly [x: number, y: number, halfWidth: number];
 
-const TORSO =
-  "M 232 262 C 228 280 214 288 198 294 C 188 298 184 308 186 322 C 190 350 200 372 206 392 C 210 410 208 430 204 452 C 200 480 190 500 190 530 C 190 600 204 680 202 770 C 200 850 190 900 184 930 L 324 930 C 320 900 310 850 308 790 C 306 720 318 640 324 560 C 328 520 324 490 314 462 C 306 440 301 420 299 400 C 299 380 308 356 312 336 C 316 316 314 302 304 296 C 290 290 272 282 268 262 Z";
+/** Tapered limb outline around a centre line; normals are averaged at each joint. */
+function limb(joints: readonly Joint[]): string {
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  joints.forEach(([x, y, w], i) => {
+    const a = joints[Math.max(0, i - 1)];
+    const b = joints[Math.min(joints.length - 1, i + 1)];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    left.push([x + nx * w, y + ny * w]);
+    right.push([x - nx * w, y - ny * w]);
+  });
+  return shape([...left, ...right.reverse()]);
+}
 
-const ARM_LEFT =
-  "M 188 312 C 177 340 171 380 169 420 C 167 456 171 490 177 522 L 193 524 C 193 490 191 456 193 420 C 195 392 201 366 207 342 Z";
-const HAND_LEFT = "M 177 520 C 171 534 175 552 184 556 C 193 552 197 534 193 520 Z";
+const NECK = limb([[266, 388, 23], [262, 352, 15], [264, 322, 14]]);
 
-const ARM_RIGHT =
-  "M 304 316 C 324 338 348 382 356 432 C 358 448 348 462 336 472 L 322 482 L 314 470 C 326 458 332 446 328 432 C 322 400 306 372 294 352 Z";
-const HAND_RIGHT = "M 312 466 C 320 486 334 492 342 480 C 336 472 326 466 322 462 Z";
+/** Arched torso with a short slip skirt; one smooth outline, no interior detail. */
+const TORSO = shape([
+  [250, 376], [234, 388], [218, 410], [209, 436], [213, 462], [222, 490], [226, 520],
+  [216, 555], [206, 590], [198, 640], [193, 702], [212, 714], [236, 707], [254, 718],
+  [276, 709], [298, 718], [291, 684], [281, 648], [276, 615], [270, 580], [258, 545],
+  [254, 508], [260, 476], [270, 448], [280, 420], [286, 398], [274, 384], [262, 378],
+]);
 
-/** Gown slit: reveals the stance-leg edge so the lower body reads as a figure, not a column. */
-const SLIT = "M 262 590 C 258 680 262 790 250 930";
+/** Planted leg, slightly bent, ending in a flat bare-foot line at the floor. */
+const STANCE_LEG = limb([[236, 690, 30], [234, 770, 17], [236, 830, 19], [239, 893, 9]]);
+const STANCE_FOOT = shape([
+  [231, 884], [247, 886], [256, 902], [260, 924], [252, 931], [220, 931], [196, 928],
+  [186, 924], [200, 914], [222, 900],
+]);
 
-const BODY_SHAPES = [HEAD, HAIR, HAIR_LIGHT, NECK, TORSO, ARM_LEFT, HAND_LEFT, ARM_RIGHT, HAND_RIGHT];
+/** Raised leg: thigh kicked back from the hem, knee bent, shin up, toe pointed. */
+const RAISED_LEG = limb([
+  [250, 692, 26], [274, 730, 21], [298, 767, 15], [322, 736, 16], [342, 696, 11], [356, 664, 7.5],
+]);
+const RAISED_FOOT = limb([[356, 664, 7], [367, 645, 6.5], [379, 622, 2.5]]);
+
+/** Back arm reaching down to the raised ankle to close the bow of the pose. */
+const ARM = limb([[284, 398, 13], [320, 448, 11], [350, 505, 8.5], [354, 570, 7.5], [356, 650, 5]]);
+const HAND = shape([[349, 652], [362, 650], [367, 664], [358, 674], [347, 668]]);
+
+const BODY_SHAPES = [HEAD, HAIR, NECK, TORSO, STANCE_LEG, STANCE_FOOT, RAISED_LEG, RAISED_FOOT, ARM, HAND];
+
+/** Earlobe catch-light on the rotated head. */
+const GLINT = (() => {
+  const [x, y] = fit([HEAD_PTS[HEAD_PTS.length - 4]])[0];
+  return { cx: x, cy: y };
+})();
 
 type SilhouetteSceneProps = {
   auraPathRef?: Ref<SVGPathElement>;
   auraGlowRef?: Ref<SVGCircleElement>;
-  /** viewBox x origin; shifts the door/figure pair toward the visual centre. */
   preserve?: "meet" | "slice";
   className?: string;
 };
 
 /**
- * Art-directed backlit silhouette: a dark, R-rated full-length figure lit by a
- * warm amber-crimson crack from the Room 412 doorway. Everything animated here
- * is transform/opacity only so it stays on the compositor at 60fps.
+ * Art-directed backlit silhouette: an adult woman, head tilted back, back
+ * arched, one leg raised, seen as a pure dark shape through a ribbed frosted
+ * glass pane lit from the Room 412 doorway. Outline only: no interior anatomy.
+ * Everything animated here is transform/opacity only so it stays on the
+ * compositor at 60fps.
  */
 export function SilhouetteScene({
   auraPathRef,
@@ -59,7 +154,7 @@ export function SilhouetteScene({
       viewBox="40 0 600 1000"
       preserveAspectRatio={`xMid${preserve === "slice" ? "YMax slice" : "YMax meet"}`}
       role="img"
-      aria-label="Backlit silhouette of Elena beside the glowing doorway of Room 412"
+      aria-label="Backlit silhouette of Elena behind frosted glass beside the glowing doorway of Room 412"
       data-testid="stage-silhouette"
       width="100%"
       height="100%"
@@ -85,10 +180,10 @@ export function SilhouetteScene({
           <stop offset="0.62" stopColor="#0a040c" />
           <stop offset="1" stopColor="#2b0e18" />
         </linearGradient>
-        <linearGradient id="hs-rim" gradientUnits="userSpaceOnUse" x1="180" y1="0" x2="360" y2="0">
+        <linearGradient id="hs-rim" gradientUnits="userSpaceOnUse" x1="210" y1="0" x2="340" y2="0">
           <stop offset="0" stopColor="#e8b87d" stopOpacity="0" />
-          <stop offset="0.45" stopColor="#e8b87d" stopOpacity="0.08" />
-          <stop offset="0.8" stopColor="#ffd9a4" stopOpacity="0.9" />
+          <stop offset="0.3" stopColor="#e8b87d" stopOpacity="0.22" />
+          <stop offset="0.6" stopColor="#ffd9a4" stopOpacity="0.9" />
           <stop offset="1" stopColor="#ff9fb2" stopOpacity="1" />
         </linearGradient>
         <linearGradient id="hs-sweep" x1="0" y1="0" x2="1" y2="0">
@@ -96,6 +191,29 @@ export function SilhouetteScene({
           <stop offset="0.5" stopColor="#ffe9c9" stopOpacity="0.55" />
           <stop offset="1" stopColor="#ffe1b4" stopOpacity="0" />
         </linearGradient>
+        <linearGradient id="hs-pane-glow" x1="1" y1="0" x2="0" y2="0">
+          <stop offset="0" stopColor="#ffe1b4" stopOpacity="0.6" />
+          <stop offset="0.3" stopColor="#f0a77a" stopOpacity="0.26" />
+          <stop offset="0.7" stopColor="#d9385a" stopOpacity="0.1" />
+          <stop offset="1" stopColor="#d9385a" stopOpacity="0.04" />
+        </linearGradient>
+        <linearGradient id="hs-pane-fade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.55" />
+          <stop offset="0.12" stopColor="#fff" stopOpacity="1" />
+          <stop offset="0.86" stopColor="#fff" stopOpacity="1" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <mask id="hs-pane-mask" maskUnits="userSpaceOnUse" x="100" y="120" width="300" height="840">
+          <rect x="112" y="128" width="276" height="822" fill="url(#hs-pane-fade)" />
+        </mask>
+        <linearGradient id="hs-flute" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.07" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.12" />
+        </linearGradient>
+        <pattern id="hs-flutes" width="12" height="40" patternUnits="userSpaceOnUse">
+          <rect width="12" height="40" fill="url(#hs-flute)" />
+        </pattern>
         <radialGradient id="hs-bloom" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stopColor="#ffe3bd" stopOpacity="0.85" />
           <stop offset="0.4" stopColor="#e8b87d" stopOpacity="0.35" />
@@ -108,6 +226,9 @@ export function SilhouetteScene({
         </radialGradient>
         <filter id="hs-blur-sm" x="-20%" y="-20%" width="140%" height="140%">
           <feGaussianBlur stdDeviation="3.2" />
+        </filter>
+        <filter id="hs-blur-frost" x="-5%" y="-5%" width="110%" height="110%">
+          <feGaussianBlur stdDeviation="0.9" />
         </filter>
         <filter id="hs-blur-lg" x="-40%" y="-40%" width="180%" height="180%">
           <feGaussianBlur stdDeviation="16" />
@@ -160,6 +281,13 @@ export function SilhouetteScene({
         <polygon points="478,936 530,936 640,1000 90,1000" fill="url(#hs-floor)" filter="url(#hs-blur-sm)" />
       </g>
 
+      {/* Frosted glass pane: doorway light diffused behind the figure */}
+      <g data-layer="glass" mask="url(#hs-pane-mask)">
+        <rect x="112" y="128" width="276" height="822" rx="22" fill="#12060d" opacity="0.88" />
+        <rect x="112" y="128" width="276" height="822" rx="22" fill="url(#hs-pane-glow)" style={{ mixBlendMode: "screen" }} />
+        <rect x="112" y="128" width="276" height="822" rx="22" fill="none" stroke="rgba(255,226,184,0.3)" strokeWidth="1.4" />
+      </g>
+
       {/* Figure */}
       <g data-layer="figure">
         <g className="stage-breathe">
@@ -172,24 +300,31 @@ export function SilhouetteScene({
             filter="url(#hs-blur-sm)"
             style={{ mixBlendMode: "screen" }}
           />
-          <use href="#hs-figure" fill="none" stroke="url(#hs-rim)" strokeWidth="3" />
-          <use href="#hs-figure" fill="url(#hs-body)" />
-          <path d={SLIT} fill="none" stroke="rgba(232,184,125,0.22)" strokeWidth="1.2" />
+          <use href="#hs-figure" fill="#12060c" opacity="0.55" filter="url(#hs-blur-sm)" />
+          <g filter="url(#hs-blur-frost)">
+            <use href="#hs-figure" fill="none" stroke="url(#hs-rim)" strokeWidth="3" />
+            <use href="#hs-figure" fill="url(#hs-body)" />
+          </g>
           {/* Warm rim-light sweep across the form */}
           <g clipPath="url(#hs-figure-clip)" style={{ mixBlendMode: "screen" }}>
             <rect
               className="stage-sweep"
-              x="170"
-              y="150"
-              width="90"
-              height="790"
+              x="190"
+              y="230"
+              width="110"
+              height="710"
               fill="url(#hs-sweep)"
               transform="skewX(-14)"
             />
           </g>
-          <circle cx="283" cy="224" r="1.9" fill="#ffe9c9" />
-          <circle cx="283" cy="224" r="7" fill="url(#hs-bloom)" style={{ mixBlendMode: "screen" }} />
+          <circle cx={GLINT.cx} cy={GLINT.cy} r="1.9" fill="#ffe9c9" />
+          <circle cx={GLINT.cx} cy={GLINT.cy} r="7" fill="url(#hs-bloom)" style={{ mixBlendMode: "screen" }} />
         </g>
+      </g>
+
+      {/* Ribbed glass in front of the figure: vertical flutes diffuse the shape */}
+      <g data-layer="flutes" mask="url(#hs-pane-mask)" pointerEvents="none">
+        <rect x="112" y="128" width="276" height="822" rx="22" fill="url(#hs-flutes)" />
       </g>
 
       {/* Voice aura: crimson-champagne glow + waveform ring */}
