@@ -289,7 +289,8 @@ export function HomeExperience() {
                 Who’s knocking?
               </h2>
               <p className="mt-0.5 text-[12.5px] text-[rgba(244,236,228,0.62)] lg:mt-1 lg:text-[13px]">
-                Elena will say your name. Tap a pill to hear how.
+                Elena will say your name.
+                {variants.length > 0 ? " Tap a pill to hear how." : null}
               </p>
             </div>
             <input
