@@ -62,6 +62,7 @@ export function HomeExperience() {
   const [handoff, setHandoff] = useState<HandoffContext | null>(null);
   const handoffTimer = useRef<number | null>(null);
   const pendingHandoff = useRef<HandoffContext | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     armPresenceFx();
@@ -126,8 +127,13 @@ export function HomeExperience() {
       },
     });
     try {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current.currentTime = 0;
+      }
       const audio = new Audio(url);
       audio.volume = 0.9;
+      previewAudioRef.current = audio;
       await audio.play();
     } catch {
       /* stem may 404 for unbaked keys */

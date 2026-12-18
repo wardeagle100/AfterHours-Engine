@@ -28,9 +28,15 @@ export type NamePreviewResult =
 export function buildPhoneticVariants(normalized: string): string[] {
   const base = normalized.trim();
   const lower = base.toLowerCase();
+
+  // Known seed fallbacks — avoid emitting unbaked generic splits like "ba-by".
+  if (lower === "baby" || lower === "beybee" || lower === "bey-bee") {
+    return ["baby", "bey-bee"];
+  }
+
   const keys = new Set<string>([lower]);
 
-  // Hyphenated syllable guess for short names (e.g. baby → bey-bee)
+  // Hyphenated syllable guess for short names (e.g. devon → dev-on)
   if (/^[a-z]+$/i.test(base) && base.length >= 3 && base.length <= 8) {
     const mid = Math.ceil(base.length / 2);
     const a = base.slice(0, mid).toLowerCase();
@@ -42,12 +48,6 @@ export function buildPhoneticVariants(normalized: string): string[] {
         keys.add(`${a.replace(/a/g, "ey").replace(/e(?!$)/g, "ey")}-${b}`);
       }
     }
-  }
-
-  // Known seed fallbacks always offered when name is baby-like
-  if (lower === "baby" || lower === "beybee" || lower === "bey-bee") {
-    keys.add("baby");
-    keys.add("bey-bee");
   }
 
   return [...keys].slice(0, 4);
