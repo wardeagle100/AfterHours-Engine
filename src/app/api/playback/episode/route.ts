@@ -5,6 +5,10 @@ import {
   type SceneNodeGraph,
 } from "@/lib/episodeGraph";
 import { resolveMediaUrl, resolveNameStemUrl } from "@/lib/playbackUrls";
+import {
+  getAvailableNameStems,
+  resolveAvailablePhoneticKey,
+} from "@/lib/nameStemAvailability";
 import { redactedPaywallPayload } from "@/lib/playbackRedaction";
 import { hasEffectiveEntitlement } from "@/lib/entitlement";
 import { effectiveAgeVerified } from "@/lib/ageVerification";
@@ -63,7 +67,11 @@ export async function GET(request: Request) {
     });
   }
 
-  const phoneticKey = session?.phoneticKey || "baby";
+  const availableStems = await getAvailableNameStems();
+  const phoneticKey = resolveAvailablePhoneticKey(
+    session?.phoneticKey || "baby",
+    availableStems,
+  );
 
   return NextResponse.json({
     ok: true,
