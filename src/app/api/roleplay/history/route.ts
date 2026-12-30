@@ -9,6 +9,7 @@ import {
   type RoleplayPersona,
 } from "@/lib/roleplayEngine";
 import { toPublicEscalation } from "@/lib/escalationMeter";
+import { resolveMediaUrl } from "@/lib/playbackUrls";
 
 /**
  * GET /api/roleplay/history?sessionId=&persona=&limit=
@@ -76,6 +77,9 @@ export async function GET(request: Request) {
       persona: m.persona,
       voiceNoteStatus: m.voiceNoteStatus,
       voiceNoteCdnPath: m.voiceNoteCdnPath,
+      voiceNoteUrl: m.voiceNoteCdnPath
+        ? resolveMediaUrl(m.voiceNoteCdnPath, { isDirectory: false })
+        : null,
       createdAt: m.createdAt.toISOString(),
     })),
   });

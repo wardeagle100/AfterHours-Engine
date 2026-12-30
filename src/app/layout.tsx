@@ -33,12 +33,23 @@ const body = localFont({
 
 export const metadata: Metadata = {
   title: "Hush 412 — Behind the Door",
-  description: `Step inside Room 412. An interactive adult cinema experience with ${siteConfig.character.name}, a fictional AI character. 18+ only.`,
+  description: `Step inside Room 412. An interactive Velvet Noir romance with ${siteConfig.character.name}, an AI-generated fictional character. 18+ interactive fiction.`,
   applicationName: "Hush 412",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icons/hush-412-icon.svg",
+    apple: "/icons/hush-412-icon.svg",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Hush 412",
+  },
   openGraph: {
     title: "Hush 412 — Behind the Door",
     siteName: "Hush 412",
-    description: "Step inside Room 412. Interactive adult cinema. 18+ only.",
+    description:
+      "Step inside Room 412. An interactive Velvet Noir romance. 18+ interactive fiction.",
     type: "website",
   },
 };

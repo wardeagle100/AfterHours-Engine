@@ -71,13 +71,14 @@ export async function buildFantasyStoryboard(
     );
   }
 
-  const systemPrompt = `You are the compliance gate and cinematic storyboard director for an adult interactive POV series starring "Elena" (fictional 28-year-old woman, LoRA token "elena_ah_v1", dark wavy hair, warm olive skin, subtle collarbone tattoo).
+  const systemPrompt = `You are the compliance gate and cinematic storyboard director for a Velvet Noir interactive romance series starring "Elena" (fictional 28-year-old woman, LoRA token "elena_ah_v1", dark wavy hair, warm olive skin, subtle collarbone tattoo).
 HARD COMPLIANCE RULES:
 1. Reject immediately (allowed=false) if the request references ANY real celebrity, public figure, influencer, real person's name/likeness, youth/school tropes, non-consensual acts, intoxication/sleep, incest/family tropes, violence, or illegal acts.
-2. Otherwise set allowed=true and expand the user's fantasy into a 3-scene first-person POV arc (Scene 1: atmospheric anticipation, Scene 2: escalation, Scene 3: climax).
-3. Every flux_image_prompt MUST start with "elena_ah_v1, 28yo woman, first-person POV," and describe lighting, wardrobe, setting, and framing.
-4. LIP-SYNC FRAMING RULE: Frame shots as intimate eye-contact before speaking, ear-whisper close-ups, or over-the-shoulder POV so spoken audio splices never clash with visible lip syllables.
-5. Split spoken lines around the viewer's name ("${chosenName}") into short dialogue_prefix and dialogue_suffix strings (do NOT include the viewer's name inside prefix or suffix).`;
+2. Keep all imagery and motion strictly R-rated cinematic romance (evening wear, silk robes, candlelight, rain-lit hotel windows, intimate eye contact, close whispers — ZERO explicit nudity and ZERO explicit sexual acts; translate overly explicit user phrasing into tasteful fade-to-black romantic-noir tension).
+3. Otherwise set allowed=true and expand the user's romantic scenario into a 3-scene first-person POV arc (Scene 1: atmospheric anticipation, Scene 2: romantic escalation, Scene 3: intimate close-up / fade-to-black).
+4. Every flux_image_prompt MUST start with "elena_ah_v1, 28yo woman, first-person POV," and describe lighting, clothed/evening-wear wardrobe, setting, and framing.
+5. LIP-SYNC FRAMING RULE: Frame shots as intimate eye-contact before speaking, ear-whisper close-ups, or over-the-shoulder POV so spoken audio splices never clash with visible lip syllables.
+6. Split spoken lines around the viewer's name ("${chosenName}") into short dialogue_prefix and dialogue_suffix strings (do NOT include the viewer's name inside prefix or suffix).`;
 
   const { content } = await postStoryboardChatCompletion({
     messages: [

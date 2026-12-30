@@ -1,32 +1,27 @@
 /**
- * Public legal / billing copy for hush412.com.
+ * Public legal / billing copy for hush412.com (Mainstream Romantic Noir Companion).
  *
- * Descriptor wording is taken from 2fans' own documentation (Help Center:
- * charges show as "DROPFANS" or "CENTROBILL" depending on the card acquirer;
- * terms.dropfans.io §2.3/§9: the descriptor is disclosed at checkout).
+ * Hush 412 is an 18+ non-explicit interactive romantic-noir fiction and AI
+ * companion experience billed via Stripe (cancel-anytime monthly membership).
  * Business-entity / custodian details stay env-driven (compliance.ts) and render only when configured.
  */
 
-import { getCustodianFromEnv, isTxHealthWarningsEnabled } from "./compliance";
-import {
-  AL_WARNINGS,
-  SAMHSA_PLAIN,
-  TX_WARNINGS,
-  stripWarningPrefix,
-} from "./healthNotices";
+import { getCustodianFromEnv } from "./compliance";
+import { SAMHSA_PLAIN } from "./healthNotices";
 
 export const BRAND = {
   domain: "hush412.com",
   supportEmail: "support@hush412.com",
-  cardSupportEmail: "support@2fans.io",
+  cardSupportEmail: "support@hush412.com",
   technicalIssueResolutionHours: 48,
-  cardDescriptors: ["DROPFANS", "CENTROBILL"] as const,
-  priceUsd: 7.99,
+  cardDescriptors: ["HUSH412"] as const,
+  priceUsd: 12.99,
+  billingInterval: "month",
 } as const;
 
 /** Exact compact-bar text (keep in sync with product copy; asserted in tests). */
 export const COMPLIANCE_BAR_TEXT =
-  "18+ Adults Only · 100% AI-Generated Fictional Characters · 18 U.S.C. § 2257 Exempt · Card Descriptor: DROPFANS / CENTROBILL · Support: support@hush412.com";
+  "18+ Interactive Fiction · 100% AI-Generated Fictional Characters · Non-Explicit Romantic Noir · Billing: Stripe (HUSH412) · Support: support@hush412.com";
 
 export type LegalDrawerId = "ai-2257" | "billing" | "terms" | "privacy";
 
@@ -42,32 +37,32 @@ export type LegalDrawerContent = {
 export const LEGAL_DRAWERS: readonly LegalDrawerContent[] = [
   {
     id: "ai-2257",
-    label: "AI & 2257 Disclosure",
-    title: "AI & 2257 Disclosure",
+    label: "AI Disclosure",
+    title: "AI & Synthetic Media Disclosure",
     sections: [
       {
-        heading: "Adults only",
+        heading: "18+ interactive romantic fiction",
         body: [
-          "hush412.com is for adults 18 years of age or older (or the age of majority where you live, if higher). Do not enter if you are under 18.",
+          "hush412.com is an interactive romantic-noir story and AI companion experience intended for adults 18 years of age or older (or the age of majority where you live, if higher). Do not enter if you are under 18.",
         ],
       },
       {
         heading: "100% synthetic AI characters and voices",
         body: [
-          "Every character, image, video and voice on hush412.com is synthetic and AI-generated. There are zero real performers and zero real-person likenesses, voices or identities. Elena and every other character are fictional adults portrayed as 25 or older.",
+          "Every character, image, video and voice on hush412.com is 100% synthetic and AI-generated. There are zero real performers and zero real-person likenesses, voices or identities. Elena and every other character are fictional adults portrayed as 25 or older.",
           "Room 412 Phone replies are written by AI. Elena is an AI character, not a physically real person. If you sincerely ask whether she is real, she will tell you plainly that she is AI.",
           "Audio personalization uses a licensed synthetic voice; it is not a live person speaking your name.",
         ],
       },
       {
-        heading: "Support resources",
-        body: [SAMHSA_PLAIN],
+        heading: "Non-explicit content standard",
+        body: [
+          "Hush 412 features moody cinema, romantic tension and late-night conversation, and does not host or generate explicit nudity or sexually explicit pornography.",
+        ],
       },
       {
-        heading: "18 U.S.C. § 2257",
-        body: [
-          "All visual depictions on this website are synthetically / computer-generated and do not portray any actual human being. Pursuant to 18 U.S.C. § 2257 and 28 C.F.R. Part 75, record-keeping is not required for such computer-generated depictions, and this material is exempt from the record-keeping requirements of 18 U.S.C. § 2257.",
-        ],
+        heading: "Support resources",
+        body: [SAMHSA_PLAIN],
       },
     ],
   },
@@ -79,22 +74,22 @@ export const LEGAL_DRAWERS: readonly LegalDrawerContent[] = [
       {
         heading: "What you are buying",
         body: [
-          "Room 412 unlock is a one-time $7.99 USD digital purchase made by card as a guest. There is no subscription and no recurring charge.",
+          "Becoming More Than Friends (Room 412 Key) is a $12.99 USD/month recurring digital membership that unlocks Episode 1 scenes and 500 monthly Room 412 Phone messages with Elena. You can cancel anytime before your next renewal.",
         ],
       },
       {
         heading: "Who bills you and what shows on your statement",
         body: [
-          "Payment is taken on 2fans (also called Dropfans) and processed by a regulated card acquirer. We never see or store your card number.",
-          "Your statement may show DROPFANS or CENTROBILL. 2fans documents that the exact descriptor depends on the card acquirer used at checkout, and it is disclosed at checkout.",
+          "Payments are processed securely via Stripe (including Apple Pay, Google Pay and major cards). We never see or store your full card number.",
+          "Charges appear on your statement as HUSH412.",
         ],
       },
       {
-        heading: "Technical problems and refunds",
+        heading: "Cancellations, technical problems and refunds",
         body: [
-          "Digital content is generally non-refundable once unlocked. If you paid and Room 412 did not unlock, or you hit another technical issue, email support@hush412.com with the time of purchase. We aim to resolve technical issues within 48 hours of your report.",
-          "For card statement inquiries (for example, to identify a DROPFANS or CENTROBILL charge), contact support@2fans.io. 2fans asks that refund requests be made within 48 hours of the transaction.",
-          "Please contact us before opening a bank dispute so we can fix it quickly. Refunded or charged-back purchases are revoked automatically and the unlock is removed.",
+          "You may cancel your subscription at any time by emailing support@hush412.com or through your Stripe receipt/portal link; access continues through the end of the paid billing period.",
+          "Digital memberships are generally non-refundable once used, except where required by law. If you paid and Room 412 did not unlock, or you hit another technical issue, email support@hush412.com with the time of purchase. We aim to resolve technical issues within 48 hours of your report.",
+          "Please contact support@hush412.com before opening a bank dispute so we can resolve any billing question quickly. Refunded or disputed charges automatically end unlocked access.",
         ],
       },
     ],
@@ -107,40 +102,30 @@ export const LEGAL_DRAWERS: readonly LegalDrawerContent[] = [
       {
         heading: "Eligibility",
         body: [
-          "You must be 18 or older and legally permitted to view adult material where you are. You confirm this when you continue past the age gate.",
+          "You must be 18 or older to use hush412.com. You confirm this when you enter Room 412.",
         ],
       },
       {
-        heading: "Fictional content",
+        heading: "Fictional & non-explicit content rules",
         body: [
-          "All content is fictional and AI-generated. You agree not to use hush412.com to create or request content involving minors or characters under 25, real people or celebrities, non-consensual acts, or other themes blocked by our filters.",
+          "All content is fictional and AI-generated. You agree not to use hush412.com to request or generate sexually explicit pornography, content involving minors or characters under 25, real people or celebrities, non-consensual acts, violence, or other themes blocked by our safety filters.",
         ],
       },
       {
         heading: "Your license",
         body: [
-          "A purchase gives you a personal, non-transferable, non-commercial right to use the unlocked Room 412 features. Do not scrape, redistribute, or resell content or outputs.",
+          "A membership gives you a personal, non-transferable, non-commercial right to use unlocked Room 412 features. Do not scrape, redistribute, or resell content or outputs.",
         ],
       },
       {
         heading: "No guarantees",
         body: [
-          "AI replies can be wrong, repetitive or unavailable. The service is provided as is, and features may change. Purchases are governed by the Billing & Refunds terms above.",
+          "AI replies can be wrong, repetitive or unavailable. The service is provided as is, and features may change. Memberships and purchases are governed by the Billing & Refunds terms above.",
         ],
       },
       {
-        heading: "Health and wellbeing notices",
-        body: [
-          "Some jurisdictions require health notices for adult content. Alabama Health and Human Services: " +
-            AL_WARNINGS.map(stripWarningPrefix).join(" "),
-          ...(isTxHealthWarningsEnabled()
-            ? [
-                "Texas Health and Human Services: " +
-                  TX_WARNINGS.map(stripWarningPrefix).join(" "),
-              ]
-            : []),
-          SAMHSA_PLAIN,
-        ],
+        heading: "Wellbeing resources",
+        body: [SAMHSA_PLAIN],
       },
       {
         heading: "Contact",
@@ -156,26 +141,26 @@ export const LEGAL_DRAWERS: readonly LegalDrawerContent[] = [
       {
         heading: "What we keep",
         body: [
-          "No account is required. We use an anonymous session identifier, your Room 412 chat messages (to generate replies and short memory), and anonymous funnel events keyed to an opaque session key.",
-          "We do not collect government ID. Age verification, where required, stores only an age_verified flag and the provider name.",
+          "You can start immediately with an anonymous session identifier, your chosen first name for spoken personalization, your Room 412 chat messages (to generate replies and story memory), and anonymous funnel events keyed to an opaque session key.",
+          "We do not collect government ID.",
         ],
       },
       {
         heading: "Payments",
         body: [
-          "Card payment happens on 2fans. We receive only the order id, amount, status and the reference we sent to link your purchase to your session. We do not store your card number or your billing email.",
+          "Card and wallet payments happen on Stripe Checkout. We receive only the Stripe checkout/subscription identifiers, payment status and the session reference linking your membership to your Room 412 session. We do not store your card number.",
         ],
       },
       {
         heading: "Service providers",
         body: [
-          "We use hosting, database, CDN, AI text and voice providers to run the service. They process data only to provide it.",
+          "We use hosting, database, CDN, payment, AI text and synthetic voice providers to run the service. They process data only to provide it.",
         ],
       },
       {
         heading: "Your choices",
         body: [
-          "To ask about or delete data tied to your session, email support@hush412.com.",
+          "To ask about, cancel, or delete data tied to your session, email support@hush412.com.",
         ],
       },
     ],
@@ -185,7 +170,10 @@ export const LEGAL_DRAWERS: readonly LegalDrawerContent[] = [
 /** Business entity / custodian rows, only for values actually configured. */
 function custodianSection(): LegalSection | null {
   const c = getCustodianFromEnv();
-  const entity = [c.businessEntityName, c.registeredAgentAddress && `Registered agent: ${c.registeredAgentAddress}`]
+  const entity = [
+    c.businessEntityName,
+    c.registeredAgentAddress && `Registered agent: ${c.registeredAgentAddress}`,
+  ]
     .filter(Boolean)
     .join(" · ");
   const custodian = [c.name, c.address, c.email, c.phone]

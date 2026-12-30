@@ -1,0 +1,19 @@
+{
+  "name": "Hush 412 — Behind the Door",
+  "short_name": "Hush 412",
+  "description": "Step inside Room 412. An interactive Velvet Noir romance with Elena.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060408",
+  "theme_color": "#060408",
+  "icons": [
+    {
+      "src": "/icons/hush-412-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

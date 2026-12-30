@@ -76,8 +76,9 @@ export function SamhsaHelplineNotice() {
 }
 
 /**
- * Regulated-geo notices. `landing` renders on the entrance (AL/TX warnings);
- * `footer` renders the helpline block. Renders nothing for other visitors.
+ * Regulated-geo notices. On the mainstream non-explicit romantic companion,
+ * statutory adult-pornography banners stay off unless explicitly enabled via
+ * `NEXT_PUBLIC_ENABLE_ADULT_HEALTH_NOTICES=true`.
  */
 export function RegulatedNotices({
   variant,
@@ -85,6 +86,9 @@ export function RegulatedNotices({
   variant: "landing" | "footer";
 }) {
   const geo = useViewerGeo();
+  if (process.env.NEXT_PUBLIC_ENABLE_ADULT_HEALTH_NOTICES !== "true") {
+    return null;
+  }
   const plan = planNotices({
     country: geo.country,
     region: geo.region,
