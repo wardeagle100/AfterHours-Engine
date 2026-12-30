@@ -17,7 +17,7 @@ export const siteConfig = {
     id: "room-412",
     title: "Room 412",
     slug: "room-412",
-    tone: "consensual romantic-erotic POV",
+    tone: "consensual romantic-noir POV",
   },
   character: {
     id: "elena",
@@ -142,10 +142,19 @@ export const siteConfig = {
     fromRoleplayStoryboardCredits: 2,
   },
   payments: {
-    /** Day-1 live default CTA rail. */
-    defaultLiveRail: "2fans" as const,
-    rails: ["2fans", "nowpayments", "fanvue"] as const,
-    /** 2fans (Dropfans) guest card checkout — supersedes NOWPayments as default. */
+    /** Day-1 live default CTA rail (mainstream romantic companion). */
+    defaultLiveRail: "stripe" as const,
+    rails: ["stripe", "2fans", "nowpayments", "fanvue"] as const,
+    /** Stripe recurring subscription — "Become More Than Friends" (Room 412 Key). */
+    stripe: {
+      sku: "room-412-more-than-friends",
+      priceUsd: 12.99,
+      interval: "month" as const,
+      label: "Become More Than Friends",
+      cardDescriptors: ["HUSH412"] as const,
+      monthlyTurns: 500,
+    },
+    /** Legacy 2fans (Dropfans) guest card checkout — kept for archived/fallback rail tests. */
     twofans: {
       sku: "room-412-phone-2fans",
       priceUsd: 7.99,

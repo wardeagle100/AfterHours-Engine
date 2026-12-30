@@ -35,6 +35,7 @@ type Message = {
   content: string;
   persona: string;
   voiceNoteStatus?: string | null;
+  voiceNoteUrl?: string | null;
 };
 
 type Cliffhanger = {
@@ -117,6 +118,8 @@ export function RoleplayDrawer({
   const [unlockedPersonas, setUnlockedPersonas] = useState<Persona[]>([
     "hotel_stranger",
   ]);
+  const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const muted = usePresenceMuted();
   const threadEnd = useRef<HTMLDivElement | null>(null);
 
@@ -557,6 +560,32 @@ export function RoleplayDrawer({
                     >
                       {m.content}
                     </p>
+                    {m.role === "assistant" && m.voiceNoteUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (playingVoiceId === m.id && voiceAudioRef.current) {
+                            voiceAudioRef.current.pause();
+                            setPlayingVoiceId(null);
+                            return;
+                          }
+                          voiceAudioRef.current?.pause();
+                          const a = new Audio(m.voiceNoteUrl!);
+                          a.volume = 0.9;
+                          a.onended = () => setPlayingVoiceId(null);
+                          a.onerror = () => setPlayingVoiceId(null);
+                          voiceAudioRef.current = a;
+                          setPlayingVoiceId(m.id);
+                          void a.play().catch(() => setPlayingVoiceId(null));
+                        }}
+                        className="mt-2 inline-flex items-center gap-2 rounded-full border border-[rgba(232,184,125,0.3)] bg-[rgba(232,184,125,0.1)] px-3 py-1 text-xs text-[#f6dcb4] transition hover:border-[rgba(232,184,125,0.6)]"
+                      >
+                        <WaveformIcon active={playingVoiceId === m.id} />
+                        <span>
+                          {playingVoiceId === m.id ? "Pause voice" : "Hear Elena"}
+                        </span>
+                      </button>
+                    ) : null}
                   </div>
                   {lastReceipt?.id === m.id ? (
                     <Receipt state={lastReceipt.state} />

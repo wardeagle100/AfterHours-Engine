@@ -77,13 +77,55 @@ export function HomeExperience() {
 
   useEffect(() => {
     captureAttributionInBrowser(window.location.search);
+    let restored: BootSession | null = null;
     const saved = window.sessionStorage.getItem("ah_session");
     if (saved) {
       try {
-        setSession(JSON.parse(saved) as BootSession);
+        restored = JSON.parse(saved) as BootSession;
+        setSession(restored);
       } catch {
         window.sessionStorage.removeItem("ah_session");
       }
+    }
+
+    // Auto-verify returning Stripe Checkout (`/?stripe_checkout=cs_...`).
+    const params = new URLSearchParams(window.location.search);
+    const stripeCs = params.get("stripe_checkout");
+    if (stripeCs && restored?.sessionId) {
+      params.delete("stripe_checkout");
+      const qs = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`,
+      );
+      const sid = restored.sessionId;
+      void (async () => {
+        try {
+          const res = await fetch("/api/checkout/stripe/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sessionId: sid,
+              checkoutSessionId: stripeCs,
+            }),
+          });
+          const data = (await res.json()) as {
+            ok?: boolean;
+            unlocked?: boolean;
+          };
+          if (data.ok && data.unlocked) {
+            setBanner({
+              id: `stripe_${stripeCs}`,
+              from: "Elena",
+              preview: "The Room 412 Key is yours. Come inside — I saved your glass.",
+            });
+            messageLandFeedback();
+          }
+        } catch {
+          /* webhook will still unlock server-side */
+        }
+      })();
     }
   }, []);
 

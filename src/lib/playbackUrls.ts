@@ -47,9 +47,12 @@ export function resolveMediaUrl(
   });
 }
 
-export function resolveNameStemUrl(phoneticKey: string): string {
+export function resolveNameStemUrl(
+  phoneticKey: string,
+  ext: ".m4a" | ".mp3" = ".m4a",
+): string {
   const key = phoneticKey.trim().toLowerCase() || "baby";
-  return resolveMediaUrl(`/stems/names/${key}.m4a`, {
+  return resolveMediaUrl(`/stems/names/${key}${ext}`, {
     isDirectory: false,
   });
 }

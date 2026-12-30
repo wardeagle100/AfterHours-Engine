@@ -7,6 +7,7 @@ import {
 import { resolveMediaUrl, resolveNameStemUrl } from "@/lib/playbackUrls";
 import {
   getAvailableNameStems,
+  getNameStemExtension,
   resolveAvailablePhoneticKey,
 } from "@/lib/nameStemAvailability";
 import { redactedPaywallPayload } from "@/lib/playbackRedaction";
@@ -91,7 +92,10 @@ export async function GET(request: Request) {
       ambientUrl: resolveMediaUrl(node.ambientAudioKey, {
         isDirectory: false,
       }),
-      nameStemUrl: resolveNameStemUrl(phoneticKey),
+      nameStemUrl: resolveNameStemUrl(
+        phoneticKey,
+        getNameStemExtension(phoneticKey),
+      ),
       spliceCues: node.spliceCues.map((c) => ({
         id: c.id,
         atSeconds: c.atSeconds,

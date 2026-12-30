@@ -18,7 +18,7 @@ export type FunnelEventProps = {
   sessionKey?: string | null;
   choiceId?: string | null;
   sku?: string | null;
-  rail?: "nowpayments" | "fanvue" | "2fans" | string | null;
+  rail?: "stripe" | "nowpayments" | "fanvue" | "2fans" | string | null;
   source?: "client" | "server" | string | null;
   /** Extra non-PII dimensions only. */
   meta?: Record<string, string | number | boolean | null>;

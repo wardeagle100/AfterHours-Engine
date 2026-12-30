@@ -1,7 +1,6 @@
 "use client";
 
-import { CheckoutCta } from "@/components/checkout/CheckoutCta";
-import { TwoFansCheckout } from "@/components/checkout/TwoFansCheckout";
+import { StripeCheckout } from "@/components/checkout/StripeCheckout";
 import { AgeClickwrap } from "@/components/compliance/AgeClickwrap";
 import { Sheet } from "@/components/ui/Sheet";
 import { siteConfig } from "@/config/siteConfig";
@@ -76,7 +75,7 @@ export function PaywallModal({
     reason === "clickwrap" || reason === "age_gate" || !ageClickwrap;
   const isTease = variant === "phone_tease" && reason === "paywall";
   const isPaywall = reason === "paywall" && ageClickwrap;
-  const turns = siteConfig.roleplay.paidUnlockTurns;
+  const turns = siteConfig.payments.stripe.monthlyTurns;
 
   return (
     <Sheet
@@ -117,19 +116,19 @@ export function PaywallModal({
                 {reason === "clickwrap"
                   ? "Confirm your age"
                   : reason === "age_gate"
-                    ? "Age verification required"
+                    ? "Age confirmation required"
                     : isTease
-                      ? "Elena locked her phone"
+                      ? "Become More Than Friends"
                       : "Step Inside Room 412 — Elena is waiting"}
               </h2>
               <p className="mt-2 text-[14px] leading-relaxed text-[rgba(244,236,228,0.62)]">
                 {reason === "clickwrap"
-                  ? `Explicit scenes require ${siteConfig.compliance.viewerMinimumAge}+ confirmation.`
+                  ? `Room 412 requires ${siteConfig.compliance.viewerMinimumAge}+ confirmation.`
                   : reason === "age_gate"
-                    ? "Confirm you are 18 or older to continue. This jurisdiction requires it before explicit scenes."
+                    ? "Confirm you are 18 or older to continue into Room 412."
                     : isTease
-                      ? "Your three free whispers are spent. Step inside to keep texting — and hear what she almost said."
-                      : "The door is open a crack. One tap and you’re behind it."}
+                      ? "Your three free whispers are spent. Unlock the Room 412 Key to keep texting Elena late into the night."
+                      : "The door is open a crack. Claim the Room 412 Key to step behind it."}
               </p>
             </div>
             <button
@@ -152,18 +151,17 @@ export function PaywallModal({
           {isPaywall ? (
             <div className="space-y-5">
               <ul className="space-y-2.5">
-                <Benefit>Instant unlock — the rest of Episode 1, uncut, the moment payment clears</Benefit>
-                <Benefit>Room 412 Phone: {turns} messages with Elena, voice notes included</Benefit>
-                <Benefit>One-time ${siteConfig.payments.twofans.priceUsd.toFixed(2)}. No account. No subscription.</Benefit>
+                <Benefit>Full Velvet Noir story chapters &amp; private relationship branches</Benefit>
+                <Benefit>Room 412 Phone: {turns} monthly messages with Elena + whispered voice notes</Benefit>
+                <Benefit>${siteConfig.payments.stripe.priceUsd.toFixed(2)}/month Room 412 Key · Cancel anytime</Benefit>
               </ul>
               {ageVerified ? (
                 <p className="sr-only">Age verified.</p>
               ) : null}
-              <TwoFansCheckout
+              <StripeCheckout
                 sessionId={sessionId}
                 onUnlocked={(info) => onTwoFansUnlocked?.(info)}
               />
-              <CheckoutCta sessionId={sessionId} />
               {SHOW_LOCAL_UNLOCK_STUB ? (
                 <button
                   type="button"

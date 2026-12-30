@@ -10,6 +10,12 @@ import {
   ensureScaffoldRoleplayMeters,
 } from "@/lib/scaffoldMeterSeed";
 import { requireAgeGate } from "@/lib/ageGate";
+import {
+  isElevenLabsConfigured,
+  synthesizeRoleplayVoiceNote,
+} from "@/lib/elevenLabsTts";
+import { resolveMediaUrl } from "@/lib/playbackUrls";
+import { getStripeStore } from "@/lib/stripeStore";
 import { getTwoFansStore } from "@/lib/twofansStore";
 import {
   isRoleplayPersona,
@@ -79,13 +85,16 @@ export async function POST(request: Request) {
     await ensureScaffoldCredits(credits, sessionId);
   }
 
-  // A paid 2fans unlock is metered by the turn counter only; do not also
-  // draw down the shared scaffold credit wallet (voice notes still charge).
+  // A paid Stripe membership (or legacy 2fans unlock) is metered by the turn
+  // counter only; do not also draw down the shared scaffold credit wallet
+  // (voice notes still charge).
   let paidUnlock = false;
   try {
-    paidUnlock = Boolean(await getTwoFansStore()?.hasActiveUnlock(sessionId));
+    paidUnlock =
+      Boolean(await getStripeStore()?.hasActiveUnlock(sessionId)) ||
+      Boolean(await getTwoFansStore()?.hasActiveUnlock(sessionId));
   } catch (err) {
-    console.error("[roleplay/turn] 2fans unlock lookup failed", err);
+    console.error("[roleplay/turn] paid unlock lookup failed", err);
   }
 
   const result = await runRoleplayTurn(
@@ -113,6 +122,33 @@ export async function POST(request: Request) {
     );
   }
 
+  let voiceNoteStatus = result.assistantMessage.voiceNoteStatus;
+  let voiceNoteUrl: string | null = result.assistantMessage.voiceNoteCdnPath
+    ? resolveMediaUrl(result.assistantMessage.voiceNoteCdnPath, {
+        isDirectory: false,
+      })
+    : null;
+
+  if (body.requestVoiceNote && isElevenLabsConfigured()) {
+    const vn = await synthesizeRoleplayVoiceNote({
+      sessionId,
+      messageId: result.assistantMessage.id,
+      text: result.assistantMessage.content,
+    });
+    if (vn.ok) {
+      voiceNoteStatus = "ready";
+      voiceNoteUrl = vn.voiceNoteUrl;
+      try {
+        await store.updateMessage(result.assistantMessage.id, {
+          voiceNoteStatus: "ready",
+          voiceNoteCdnPath: vn.cdnPath,
+        });
+      } catch (err) {
+        console.error("[roleplay/turn] voice note update failed", err);
+      }
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     userMessage: {
@@ -126,8 +162,9 @@ export async function POST(request: Request) {
       role: result.assistantMessage.role,
       content: result.assistantMessage.content,
       persona: result.assistantMessage.persona,
-      voiceNoteStatus: result.assistantMessage.voiceNoteStatus,
+      voiceNoteStatus,
       voiceNoteJobId: result.assistantMessage.voiceNoteJobId,
+      voiceNoteUrl,
     },
     turnsRemaining: result.turnsRemaining,
     balanceCredits: result.balanceCredits,

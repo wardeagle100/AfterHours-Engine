@@ -7,50 +7,51 @@ import {
   getLegalDrawer,
 } from "./legalCopy";
 import { siteConfig } from "./siteConfig";
-import { AL_WARNINGS, SAMHSA_PLAIN, stripWarningPrefix } from "./healthNotices";
+import { SAMHSA_PLAIN } from "./healthNotices";
 
 const flat = (id: Parameters<typeof getLegalDrawer>[0]) =>
   getLegalDrawer(id).sections.flatMap((s) => [s.heading, ...s.body]).join("\n");
 
-describe("compliance bar + legal drawers", () => {
-  it("bar text is exactly the approved wording", () => {
+describe("compliance bar + legal drawers (romantic noir companion)", () => {
+  it("bar text is exactly the approved mainstream romantic-noir wording", () => {
     assert.equal(
       COMPLIANCE_BAR_TEXT,
-      "18+ Adults Only · 100% AI-Generated Fictional Characters · 18 U.S.C. § 2257 Exempt · Card Descriptor: DROPFANS / CENTROBILL · Support: support@hush412.com",
+      "18+ Interactive Fiction · 100% AI-Generated Fictional Characters · Non-Explicit Romantic Noir · Billing: Stripe (HUSH412) · Support: support@hush412.com",
     );
   });
 
   it("exposes the four drawers in order", () => {
     assert.deepEqual(
       LEGAL_DRAWERS.map((d) => d.label),
-      ["AI & 2257 Disclosure", "Billing & Refunds", "Terms", "Privacy"],
+      ["AI Disclosure", "Billing & Refunds", "Terms", "Privacy"],
     );
   });
 
-  it("AI & 2257 drawer covers 18+, synthetic, zero real performers, 2257", () => {
+  it("AI Disclosure drawer covers 18+, synthetic, zero real performers, and non-explicit standard", () => {
     const text = flat("ai-2257");
     assert.match(text, /18 years of age or older/);
     assert.match(text, /100% synthetic/i);
     assert.match(text, /zero real performers/i);
-    assert.match(text, /18 U\.S\.C\. § 2257/);
     assert.match(text, /not a physically real person/i);
+    assert.match(text, /does not host or generate explicit nudity/i);
   });
 
-  it("Billing drawer covers descriptors, 48 hours and both support addresses", () => {
+  it("Billing drawer covers Stripe, descriptor, $12.99/month, 48 hours and support email", () => {
     const text = flat("billing");
     for (const d of BRAND.cardDescriptors) assert.match(text, new RegExp(d));
+    assert.match(text, /Stripe/);
+    assert.match(text, /\$12\.99/);
     assert.match(text, /48 hours/);
     assert.match(text, /support@hush412\.com/);
-    assert.match(text, /support@2fans\.io/);
     assert.match(text, /before opening a bank dispute/i);
   });
 
-  it("keeps descriptors consistent with siteConfig", () => {
+  it("keeps descriptors and price consistent with siteConfig.payments.stripe", () => {
     assert.deepEqual(
-      [...siteConfig.payments.twofans.cardDescriptors],
+      [...siteConfig.payments.stripe.cardDescriptors],
       [...BRAND.cardDescriptors],
     );
-    assert.equal(siteConfig.payments.twofans.priceUsd, BRAND.priceUsd);
+    assert.equal(siteConfig.payments.stripe.priceUsd, BRAND.priceUsd);
   });
 
   it("never ships a TBD / placeholder string in any drawer or the bar", () => {
@@ -62,16 +63,13 @@ describe("compliance bar + legal drawers", () => {
     assert.doesNotMatch(all, /\[[A-Z0-9 _-]+\]/);
   });
 
-  it("carries the statutory AL warnings and SAMHSA helpline inside Terms", () => {
+  it("carries the SAMHSA helpline inside Terms", () => {
     const text = flat("terms");
-    for (const line of AL_WARNINGS) {
-      assert.ok(text.includes(stripWarningPrefix(line)));
-    }
     assert.ok(text.includes(SAMHSA_PLAIN));
     assert.match(text, /1-800-662-HELP/);
   });
 
-  it("only lists a custodian when one is configured", () => {
+  it("only lists a custodian/entity when configured", () => {
     const keys = [
       "NEXT_PUBLIC_BUSINESS_ENTITY_NAME",
       "NEXT_PUBLIC_REGISTERED_AGENT_ADDRESS",
